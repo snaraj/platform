@@ -105,19 +105,32 @@ deny contains msg if {
 }
 
 # The verified exact-site chart is the sole workload image-identity carrier.
-# Platform values are closed to one literal readiness scalar; missing, false,
-# malformed, image-bearing, or otherwise extra values all take this same arm.
+# Platform values are closed to readiness and the exact optional Lidersea media
+# binding below. Image selection remains exclusively inside the signed chart.
 valid_site_release_values if {
   spec := object.get(input, "spec", null)
   is_object(spec)
   object.get(spec, "values", null) == {"deploymentReady": true}
 }
 
+valid_site_release_values if {
+  input.metadata.name == "lidersea-com"
+  input.metadata.namespace == "lidersea-com"
+  object.get(input.spec, "values", null) == {
+    "deploymentReady": true,
+    "media": {"enabled": true, "existingClaim": "lidersea-com-media", "maxConcurrent": 16},
+  }
+}
+
+site_release_values_error := "HelmRelease lidersea-com values must match the reviewed readiness or media binding" if {
+  input.metadata.namespace == "lidersea-com"
+} else := sprintf("HelmRelease %s values must contain exactly deploymentReady: true", [input.metadata.name])
+
 deny contains msg if {
   input.kind == "HelmRelease"
   input.metadata.namespace in site_namespaces
   not valid_site_release_values
-  msg := sprintf("HelmRelease %s values must contain exactly deploymentReady: true", [input.metadata.name])
+  msg := site_release_values_error
 }
 
 # The obsync chart is a deployment-provider BINDING POINT: its values schema is

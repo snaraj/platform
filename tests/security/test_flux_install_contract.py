@@ -934,6 +934,7 @@ class FluxEgressDenyFixtureTests(unittest.TestCase):
                         encoding="utf-8",
                     )
                 (base / "policies" / "conftest").mkdir(parents=True)
+                (base / "policies" / "release-conftest").mkdir(parents=True)
                 environment = dict(os.environ)
                 environment["PATH"] = os.pathsep.join(
                     [str(base / "bin"), environment.get("PATH", "")]
