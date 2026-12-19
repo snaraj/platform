@@ -12,8 +12,14 @@ lidersea_media_release_input := {
 }
 
 test_lidersea_media_values_allowed if {
-  valid_site_release_values with input as lidersea_media_release_input
-  valid_site_release_values with input as json.patch(lidersea_media_release_input, [{"op": "remove", "path": "/spec/values/media"}])
+  every candidate in [
+    lidersea_media_release_input,
+    json.patch(lidersea_media_release_input, [{"op": "remove", "path": "/spec/values/media"}]),
+  ] {
+    valid_site_release_values with input as candidate
+    expected := site_release_values_error with input as candidate
+    not expected in deny with input as candidate
+  }
 }
 
 test_lidersea_other_media_values_refused if {
@@ -31,5 +37,7 @@ test_lidersea_other_media_values_refused if {
   ] {
     candidate := json.patch(lidersea_media_release_input, [patch])
     not valid_site_release_values with input as candidate
+    expected := site_release_values_error with input as candidate
+    expected in deny with input as candidate
   }
 }
