@@ -47,6 +47,30 @@ A new public route, API, identity system, database, persistent volume, operator,
 cluster, or paid exception reopens this model. Residual single-node and ISP
 outage risk is accepted.
 
+## Lidersea portfolio media
+
+The portfolio capability reopens the model for one read-only derivative volume.
+The exact `lidersea-com` Deployment may mount only `lidersea-com-media` at
+`/var/lib/lidersea/media`, read-only at both the volume source and container
+mount. The policy binds the namespace, selector, Pod labels, account, sole
+container and complete volume/mount lists; another workload, sidecar, subpath,
+claim or writable mount does not inherit permission. The global source
+allowlist and the application's existing isolation controls remain unchanged.
+
+The operator owns PV/PVC creation and media publication. Neither Helm nor Flux
+receives storage provisioning authority. Originals, staging and metadata remain
+outside the mounted delivery directory. A compromised application may read the
+published derivatives but must not modify them or reach another site's data.
+Negative policy fixtures and application link/path tests cover the manifest and
+serving boundaries; current mount, binding and restore evidence must establish
+the host boundary separately.
+
+This source change does not qualify storage or enable media. The chart defaults
+off; a distinct reviewed composition change must select its immutable release
+and the exact activation values only after ADR 0012 evidence and the current
+ADR 0006 provider audit pass. No video or other large-media exception is added.
+Rollback restores the prior chart selection and leaves persistent data intact.
+
 ## Third public website (2026-11-01)
 
 The owner's 2026-11-01 commission adds `hospedajedonlolo.com`, a static

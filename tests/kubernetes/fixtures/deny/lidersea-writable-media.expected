@@ -1,0 +1,2 @@
+volume media uses undiscovered storage source persistentVolumeClaim
+volume media is outside the exact ephemeral/credential volume allowlist for namespace lidersea-com

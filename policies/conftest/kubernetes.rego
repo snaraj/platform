@@ -735,6 +735,12 @@ valid_tenant_volume(namespace, volume) if {
 }
 
 valid_tenant_volume(namespace, volume) if {
+  namespace == "lidersea-com"
+  lidersea_media_binding_allowed
+  volume in pod_spec.volumes
+}
+
+valid_tenant_volume(namespace, volume) if {
   namespace == "obsidian"
   obsync_claim_pair_allowed
   volume in pod_spec.volumes
@@ -1556,12 +1562,28 @@ valid_site_release_values if {
   object.get(spec, "values", null) == {"deploymentReady": site_release_ready(input.metadata.namespace)}
 }
 
+# This is a declared application capability, not storage provisioning or a
+# provider launch receipt. Only the separate reviewed composition may enable it.
+valid_site_release_values if {
+  input.metadata.name == "lidersea-com"
+  input.metadata.namespace == "lidersea-com"
+  site_release_ready("lidersea-com")
+  object.get(input.spec, "values", null) == {
+    "deploymentReady": true,
+    "media": {"enabled": true, "existingClaim": "lidersea-com-media", "maxConcurrent": 16},
+  }
+}
+
+site_release_values_error := "HelmRelease lidersea-com values must match the reviewed readiness or media binding" if {
+  input.metadata.namespace == "lidersea-com"
+} else := sprintf("HelmRelease %s values must contain exactly deploymentReady: %v", [input.metadata.name, site_release_ready(input.metadata.namespace)])
+
 deny contains msg if {
   input.kind == "HelmRelease"
   input.apiVersion == "helm.toolkit.fluxcd.io/v2"
   input.metadata.namespace in site_namespaces
   not valid_site_release_values
-  msg := sprintf("HelmRelease %s values must contain exactly deploymentReady: %v", [input.metadata.name, site_release_ready(input.metadata.namespace)])
+  msg := site_release_values_error
 }
 
 deny contains msg if {
@@ -2057,7 +2079,38 @@ deny contains msg if {
   some source in pod_volume_sources(volume)
   not source in admitted_pod_volume_sources
   not obsync_claim_pair_allowed
+  not lidersea_media_binding_allowed
   msg := sprintf("volume %s uses undiscovered storage source %s", [pod_volume_name(volume), source])
+}
+
+# The website receives only its own published derivatives. Bind the complete
+# volume/mount pair to one Deployment and its sole application container, so a
+# sidecar, alternate controller, claim or writable mount cannot inherit it.
+# Host qualification and PV/PVC creation remain operator-owned and outside Git.
+lidersea_media_binding_allowed if {
+  input.kind == "Deployment"
+  input.metadata.namespace == "lidersea-com"
+  input.metadata.name == "lidersea-com"
+  input.spec.selector.matchLabels == {
+    "app.kubernetes.io/name": "lidersea-com",
+    "app.kubernetes.io/instance": "lidersea-com",
+  }
+  object.get(input.spec.selector, "matchExpressions", []) == []
+  input.spec.template.metadata.labels["app.kubernetes.io/name"] == "lidersea-com"
+  input.spec.template.metadata.labels["app.kubernetes.io/instance"] == "lidersea-com"
+  pod_spec.serviceAccountName == "lidersea-com"
+  object.get(pod_spec, "initContainers", []) == []
+  object.get(pod_spec, "ephemeralContainers", []) == []
+  count(pod_spec.containers) == 1
+  pod_spec.containers[0].name == "lidersea-com"
+  pod_spec.containers[0].volumeMounts == [
+    {"name": "tmp", "mountPath": "/tmp"},
+    {"name": "media", "mountPath": "/var/lib/lidersea/media", "readOnly": true},
+  ]
+  pod_spec.volumes == [
+    {"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "16Mi"}},
+    {"name": "media", "persistentVolumeClaim": {"claimName": "lidersea-com-media", "readOnly": true}},
+  ]
 }
 
 # A claim is not a host-storage permission. This is an offline assertion over

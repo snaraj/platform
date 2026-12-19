@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lidersea-com
+  namespace: lidersea-com
+  labels:
+    app.kubernetes.io/name: lidersea-com
+    app.kubernetes.io/instance: lidersea-com
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "0.1.41"
+  annotations:
+    platform.snaraj.dev/deployment-ready: "true"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lidersea-com
+      app.kubernetes.io/instance: lidersea-com
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lidersea-com
+        app.kubernetes.io/instance: lidersea-com
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "0.1.41"
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: lidersea-com
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: lidersea-com
+          image: "ghcr.io/snaraj/lidersea-com:v0.1.41@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PORT
+              value: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
+            timeoutSeconds: 1
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            failureThreshold: 3
+            periodSeconds: 30
+            timeoutSeconds: 2
+          resources:
+            limits:
+              cpu: 200m
+              memory: 128Mi
+            requests:
+              cpu: 25m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: media
+              mountPath: /var/lib/lidersea/media
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: media
+          persistentVolumeClaim:
+            claimName: lidersea-com-media
+            readOnly: true

@@ -75,6 +75,30 @@ unknown future fields remain denied.
 This static exception authorizes neither a PV nor its backing filesystem. All
 runtime discovery and operator-owned storage prerequisites below still apply.
 
+### Lidersea derivative volume
+
+The additional website proof is exact: only the `lidersea-com` Deployment in
+its own namespace, with its own selector, Pod identity, account and sole
+container, may use the canonical `lidersea-com-media` claim. The media mount is
+fixed at `/var/lib/lidersea/media`; both the source and mount require
+`readOnly: true`. The complete lists contain only the existing memory-backed
+temporary volume and this media volume, with no subpath or extra container.
+
+The signed application chart defaults media off and never creates storage.
+Operator-provisioned static local PV/PVC objects stay outside Git. Follow the
+qualified physical profile and exact prebinding used by the sibling site's
+[volume procedure](../design/hospedajedonlolo-onboarding.md#step-3-media-volume-and-claim-operator-provisioned),
+using the Lidersea identity and freshly measured capacity and node/path facts.
+Do not copy another site's actual binding or recovery evidence.
+
+Once storage, publication and the current zero-spend evidence pass, a separate
+reviewed composition change may set `deploymentReady: true` plus exactly
+`media: {enabled: true, existingClaim: lidersea-com-media, maxConcurrent: 16}`.
+Both policy layers accept only this complete activation shape or the existing
+readiness-only shape. A source-policy pass is not activation evidence, and
+neither the application publisher nor the generated selection proposer may
+silently perform this composition change. Rollback preserves PV/PVC and media.
+
 ## Verification
 
 Run:
