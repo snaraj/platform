@@ -3308,7 +3308,7 @@ class GitTransitionTests(unittest.TestCase):
 class WorkflowStructureTests(unittest.TestCase):
     """Authority boundaries of the tip-only publisher workflow (issue #397)."""
 
-    APP_PIN = "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0"
+    APP_PIN = "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0"
     ATTESTATION = (
         "needs.immutable-settings.outputs.attestation ==\n"
         "      format('PASS:{0}:{1}:{2}:{3}', github.repository, github.run_id,\n"
