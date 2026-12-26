@@ -64,7 +64,7 @@ def platforms(index, *layout):
     require("sha256:" + hashlib.sha256(raw).hexdigest() == index, "index bytes differ")
     obj = json.loads(raw)
     require(obj["schemaVersion"] == 2 and obj["mediaType"] == OCI + "index.v1+json", "invalid index")
-    images, subjects, seen = {}, [], set()
+    images, subjects, seen = {}, {}, set()
     for desc in obj["manifests"]:
         key, platform = digest(desc["digest"]), desc["platform"]
         require(key not in seen and desc["mediaType"] == OCI + "manifest.v1+json", "invalid descriptor")
@@ -72,14 +72,42 @@ def platforms(index, *layout):
         if platform == {"os": "unknown", "architecture": "unknown"}:
             annotations = desc["annotations"]
             require(annotations["vnd.docker.reference.type"] == "attestation-manifest", "foreign artifact")
-            subjects.append(annotations["vnd.docker.reference.digest"])
+            target = digest(annotations["vnd.docker.reference.digest"])
+            require(target not in subjects, "duplicate attestation")
+            subjects[target] = key
         else:
             arch = platform["architecture"]
             require(platform["os"] == "linux" and arch not in images, "invalid platform")
             images[arch] = key
     require(set(images) == {"amd64", "arm64"} and sorted(images.values()) == sorted(subjects),
             "expected one attested image per platform")
-    return images
+    return images, subjects
+
+
+def read_record(key, *, blob=False):
+    ref = IMAGE + "@" + digest(key)
+    raw = (command("oras", "blob", "fetch", "--output", "-", ref) if blob
+           else command("oras", "manifest", "fetch", ref))
+    require("sha256:" + hashlib.sha256(raw).hexdigest() == key, "provenance bytes differ")
+    return json.loads(raw)
+
+
+def verify_subjects(subjects, images, destination):
+    package = "pkg:docker/" + destination.replace(":", "@") + "?platform=linux%2F"
+    for arch, target in images.items():
+        record = subjects[target]
+        manifest = read_record(record)
+        require(manifest.get("subject", {}).get("digest") == target and len(manifest["layers"]) == 1,
+                "unbound attestation manifest")
+        layer = manifest["layers"][0]
+        require(layer["mediaType"] == "application/vnd.in-toto+json", "unexpected provenance format")
+        statement = read_record(layer["digest"], blob=True)
+        names = statement.get("subject", [])
+        require(statement.get("_type") == "https://in-toto.io/Statement/v1"
+                and statement.get("predicateType") == "https://slsa.dev/provenance/v1"
+                and statement.get("predicate") and len(names) == 1
+                and names[0].get("name") == package + arch
+                and names[0].get("digest") == {"sha256": target[7:]}, "unbound provenance statement")
 
 
 def verify_configs(images, source, *layout):
@@ -97,24 +125,25 @@ def publish(phase, api, source, tag, env):
         temp = Path(env["RUNNER_TEMP"])
         index = digest(json.loads((temp / "build.json").read_bytes())["containerimage.digest"])
         archive = f"{temp}/proxy.tar@{index}"
-        local = platforms(index, "--oci-layout", archive)
+        local, _ = platforms(index, "--oci-layout", archive)
         verify_configs(local, source, "--oci-layout", archive)
         require(T.main_tip(api) == source, "superseded before upload")
         command("oras", "cp", "--from-oci-layout", archive, destination)
     else:
         index = digest(env["INDEX_DIGEST"])
-    images = platforms(index, destination)
+    images, subjects = platforms(index, destination)
     if phase == "upload":
         return f"digest={index}\nattempt={env['GITHUB_RUN_ATTEMPT']}"
     pin = IMAGE + "@" + index
     verify_configs(images, source, pin)
+    verify_subjects(subjects, images, destination)
     require(T.main_tip(api) == source, "superseded before signing")
     command("cosign", "sign", "--yes", pin)
     command("cosign", "verify", "--certificate-identity", "https://github.com/" + IDENTITY,
             "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
             "--certificate-github-workflow-sha", source, "--certificate-github-workflow-trigger",
             env["GITHUB_EVENT_NAME"], pin)
-    require(T.main_tip(api) == source and platforms(index, destination) == images, "candidate changed")
+    require(T.main_tip(api) == source and platforms(index, destination) == (images, subjects), "candidate changed")
     T.log(f"PROXY_IMAGE_PIN={pin} source={source} amd64={images['amd64']} arm64={images['arm64']}")
     return "verified=true"
 
