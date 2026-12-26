@@ -15,18 +15,10 @@
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-artifact_root="${repo_root}/.artifacts/rendered"
 
 die() {
   printf 'render-determinism: NO-GO: %s\n' "$*" >&2
   exit 1
-}
-
-snapshot() {
-  local destination="$1"
-  rm -rf -- "$destination"
-  mkdir -p -- "$destination"
-  cp -R -- "${artifact_root}/." "$destination/"
 }
 
 mode=''
@@ -37,20 +29,5 @@ case "$mode" in
   *) die "unsafe release transition mode: ${mode}" ;;
 esac
 
-first_pass="$(mktemp -d "${TMPDIR:-/tmp}/render-determinism-a.XXXXXX")"
-second_pass="$(mktemp -d "${TMPDIR:-/tmp}/render-determinism-b.XXXXXX")"
-cleanup() {
-  rm -rf -- "$first_pass" "$second_pass"
-}
-trap cleanup EXIT
-
-bash "${repo_root}/scripts/render-manifests.sh" "--${mode}" >/dev/null
-snapshot "$first_pass"
-bash "${repo_root}/scripts/render-manifests.sh" "--${mode}" >/dev/null
-snapshot "$second_pass"
-
-if ! diff -qr -- "$first_pass" "$second_pass" >/dev/null; then
-  diff -qr -- "$first_pass" "$second_pass" | sed 's|/tmp/[^ ]*/||g' >&2 || true
-  die "two ${mode} renders differ; rendered evidence is not reproducible"
-fi
+bash "${repo_root}/scripts/render-manifests.sh" "--${mode}" --prove-determinism >/dev/null
 printf 'render-determinism: PASS two independent %s renders are byte-identical\n' "$mode"
