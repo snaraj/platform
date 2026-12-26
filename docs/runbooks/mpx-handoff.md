@@ -8,7 +8,10 @@ composition release exists. It never modifies the shared application source.
    archive, smoke results, Helm bytes and rollback copy. Run the composition
    repository's static input check against that pin. Keep its complete
    six-field release projection. The archive, OCI image and Helm render have
-   different SHA-256 values. Never substitute one for another.
+   different SHA-256 values. Never substitute one for another. Supply the
+   exact four-field library pin from the verified application pin commit
+   separately as `LIBRARY_PIN`. The helper compares all four identities
+   including the archive digest. It cannot verify a signature or fetch bytes.
 2. Obtain the proposed composition revision from independent review of the
    protected composition repository. Inspect the exact tree at that commit.
    Only a separately admitted release may supply the two static resources.
@@ -30,7 +33,7 @@ Run in a private terminal. The only successful output is a suspended source
 proposal. A failed check emits no proposal. Never pipe the output to a cluster.
 
 ```sh
-python3 -IBS scripts/mpx_handoff.py "$PLAN" "$SELECTION"
+python3 -IBS scripts/mpx_handoff.py "$PLAN" "$SELECTION" "$LIBRARY_PIN"
 ```
 
 ## Stop conditions and recovery

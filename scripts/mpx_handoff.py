@@ -53,10 +53,22 @@ def selection(raw):
     return approved
 
 
-def handoff(root, raw):
+def unique(pairs):
+    fields = dict(pairs)
+    require(len(fields) == len(pairs))
+    return fields
+
+
+def handoff(root, raw, pin):
     approved = selection(raw)
     release = approved["release"]
     digest = release["helmManifestSha256"]
+    image = "localhost/mpx@" + release["ociImageDigest"]
+    # The archive is absent from the sparse artifact. Check all four fields
+    # against a separate signed library pin before trusting the projection.
+    require(json.loads(pin.decode("utf-8"), object_pairs_hook=unique) == {
+        "source": release["sourceSha"], "archive": release["archiveSha256"],
+        "image": image, "manifest": digest})
     relative = "mpx/" + digest
     path = root / relative
     directory(root, "controller.json", "mpx")
@@ -65,7 +77,6 @@ def handoff(root, raw):
     manifest = read(path / "library.yaml")
     require(hashlib.sha256(manifest).hexdigest() == digest)
     # Confirm that the two independent inputs describe the same build.
-    image = "localhost/mpx@" + release["ociImageDigest"]
     require(re.findall(rb'^ +image: "(.*)"$', manifest, re.M) == [image.encode()])
     require(re.findall(rb'^ +mpx\.local/version: "(.*)"$', manifest, re.M)
             == [approved["version"].encode()] * 2)
@@ -98,8 +109,8 @@ def handoff(root, raw):
 
 if __name__ == "__main__":
     try:
-        require(len(sys.argv) == 3)
-        proposal = handoff(Path(sys.argv[1]), read(Path(sys.argv[2])))
+        require(len(sys.argv) == 4)
+        proposal = handoff(Path(sys.argv[1]), read(Path(sys.argv[2])), read(Path(sys.argv[3])))
         sys.stdout.buffer.write(canonical(proposal))
     except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         sys.exit("MPX handoff refused")

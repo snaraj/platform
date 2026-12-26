@@ -36,6 +36,10 @@ class Handoff(unittest.TestCase):
                                      "platform": "linux/arm64",
                                      "application": "mpx"}}
         write(self.pin, self.approved)
+        self.library = self.root.parent / "library.json"
+        self.fields = {"source": "c"*40, "image": "localhost/mpx@sha256:"+"d"*64,
+                       "archive": "f"*64, "manifest": self.digest}
+        write(self.library, self.fields)
         self.plan = {
             "kind": "Kustomization", "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
             "metadata": {"namespace": "flux-system", "name": "library-mpx", "annotations": {
@@ -50,7 +54,7 @@ class Handoff(unittest.TestCase):
         write(self.root / "controller.json", self.plan)
 
     def invoke(self, valid=False):
-        result = subprocess.run([sys.executable, "-B", str(SCRIPT), self.root, self.pin],
+        result = subprocess.run([sys.executable, "-B", str(SCRIPT), self.root, self.pin, self.library],
                                 capture_output=True, timeout=10)
         if valid:
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -88,6 +92,22 @@ class Handoff(unittest.TestCase):
         for data in (b"", b"\xff", b"{"*1200, b"x"*65537, b'{"bundle":1,"bundle":2}'):
             self.pin.write_bytes(data)
             self.invoke()
+
+    def test_independent_library_pin(self):
+        for key in self.fields:
+            with self.subTest(field=key):
+                original = self.fields[key]
+                changed = original[:-1] + ("1" if original[-1] != "1" else "2")
+                write(self.library, dict(self.fields, **{key: changed}))
+                self.invoke()
+        write(self.library, dict(self.fields, extra=True))
+        self.invoke()
+        self.library.write_text('{"archive":"other",' + json.dumps(self.fields)[1:])
+        self.invoke()
+        write(self.library, self.fields)
+        self.approved["release"]["archiveSha256"] = "e"*64
+        write(self.pin, self.approved)
+        self.invoke()
 
     def test_bundle_drift(self):
         extra = self.path / "other.yaml"
