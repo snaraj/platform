@@ -1,0 +1,76 @@
+{
+  "objects": [
+    {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {"namespace": "flux-system", "name": "mpx-reconciler"},
+      "automountServiceAccountToken": false
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {"namespace": "flux-system", "name": "mpx-impersonation"},
+      "rules": [{
+        "apiGroups": [""],
+        "resources": ["serviceaccounts"],
+        "resourceNames": ["mpx-reconciler"],
+        "verbs": ["impersonate"]
+      }]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {"namespace": "mpx", "name": "mpx-deployment"},
+      "rules": [{
+        "apiGroups": ["apps"],
+        "resources": ["deployments"],
+        "resourceNames": ["library-mpx"],
+        "verbs": ["get", "patch"]
+      }]
+    },
+    {
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "kind": "GitRepository",
+      "metadata": {"namespace": "flux-system", "name": "mpx-bundle"},
+      "spec": {
+        "url": "https://github.com/snaraj/platform-k8s-infra.git",
+        "ref": {"commit": "<bundle>"},
+        "sparseCheckout": ["mpx/<version>"],
+        "interval": "2m",
+        "suspend": true
+      }
+    },
+    {
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "kind": "Kustomization",
+      "metadata": {"namespace": "flux-system", "name": "library-mpx"},
+      "spec": {
+        "sourceRef": {"kind": "GitRepository", "name": "mpx-bundle"},
+        "serviceAccountName": "mpx-reconciler",
+        "targetNamespace": "mpx",
+        "path": "./mpx/<version>",
+        "images": [{"name": "localhost/mpx", "digest": "<digest>"}],
+        "interval": "2m",
+        "suspend": true,
+        "wait": false,
+        "force": false,
+        "prune": false,
+        "deletionPolicy": "Orphan"
+      }
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"namespace": "flux-system", "name": "mpx-impersonation"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "mpx-impersonation"},
+      "subjects": [{"kind": "ServiceAccount", "namespace": "flux-system", "name": "kustomize-controller"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"namespace": "mpx", "name": "mpx-deployment"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "mpx-deployment"},
+      "subjects": [{"kind": "ServiceAccount", "namespace": "flux-system", "name": "mpx-reconciler"}]
+    }
+  ]
+}
