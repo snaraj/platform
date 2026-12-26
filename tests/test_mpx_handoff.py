@@ -58,17 +58,56 @@ class Handoff(unittest.TestCase):
                                 capture_output=True, timeout=10)
         if valid:
             self.assertEqual(result.returncode, 0, result.stderr)
-            return json.loads(result.stdout)
+            self.assertEqual(result.stderr, b"")
+            return result.stdout
         self.assertEqual((result.returncode, result.stdout, result.stderr),
                          (1, b"", b"MPX handoff refused\n"))
 
-    def test_source_is_inactive_and_narrow(self):
-        self.assertEqual(self.invoke(True), {
+    def expect_source(self, commit, digest):
+        expected = {
             "apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "GitRepository",
             "metadata": {"namespace": "flux-system", "name": "mpx-bundle"},
             "spec": {"url": "https://github.com/snaraj/platform-k8s-infra.git",
-                     "interval": "2m", "suspend": True, "ref": {"commit": "a"*40},
-                     "sparseCheckout": ["mpx/" + self.digest]}})
+                     "interval": "2m", "suspend": True, "ref": {"commit": commit},
+                     "sparseCheckout": ["mpx/" + digest]}}
+        self.assertEqual(self.invoke(True), (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode())
+
+    def test_source_is_inactive_and_narrow(self):
+        self.expect_source("a"*40, self.digest)
+
+    def test_new_release_must_match_the_actual_manifest(self):
+        annotations = self.plan["metadata"]["annotations"]
+        release = self.approved["release"]
+        self.approved.update(bundle="1"*40, pin="2"*40)
+        annotations["mpx.local/pin-commit"] = "2"*40
+        self.fields["source"] = release["sourceSha"] = annotations["mpx.local/source-commit"] = "3"*40
+        self.fields["archive"] = release["archiveSha256"] = "4"*64
+
+        def publish():
+            write(self.pin, self.approved)
+            write(self.library, self.fields)
+            write(self.root / "controller.json", self.plan)
+
+        publish()
+        self.expect_source("1"*40, self.digest)
+        self.approved["version"] = annotations["mpx.local/version"] = "0.5.0"
+        publish()
+        self.invoke()  # Old version in both workload annotations.
+        self.approved["version"] = annotations["mpx.local/version"] = "0.4.0"
+        release["ociImageDigest"] = "sha256:" + "5"*64
+        self.fields["image"] = annotations["mpx.local/image"] = "localhost/mpx@" + release["ociImageDigest"]
+        publish()
+        self.invoke()  # Old image in workload.
+        self.approved["version"] = annotations["mpx.local/version"] = "0.5.0"
+        raw = (b'  mpx.local/version: "0.5.0"\n' * 2
+               + b'  image: "localhost/mpx@sha256:' + b'5'*64 + b'"\n')
+        digest = hashlib.sha256(raw).hexdigest()
+        self.fields["manifest"] = release["helmManifestSha256"] = digest
+        self.plan["spec"]["path"] = "./mpx/" + digest
+        (self.path / "library.yaml").write_bytes(raw)
+        self.path.rename(self.path.parent / digest)
+        publish()
+        self.expect_source("1"*40, digest)
 
     def test_controller_drift(self):
         for key, value in (("suspend", False), ("suspend", 1), ("path", "./mpx"),
@@ -81,6 +120,7 @@ class Handoff(unittest.TestCase):
 
     def test_pin_drift(self):
         for key, value in (("bundle", "main"), ("pin", "a"*40), ("bundle", "0"*40),
+                           ("pin", "e"*40), ("application", "other"),
                            ("sourceSha", "e"*40), ("ociImageDigest", "sha256:"+"e"*64),
                            ("ociImageDigest", None), ("version", "0.4.1"), ("version", "00.4.0"),
                            ("platform", "other"), ("helmManifestSha256", "../x"), ("archiveSha256", self.digest)):
