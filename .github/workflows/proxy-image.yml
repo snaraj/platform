@@ -1,0 +1,109 @@
+name: Proxy image
+
+on:
+  workflow_run:
+    workflows: [Platform release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Full commit ID of the current released main
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: platform-obsync-proxy
+  cancel-in-progress: false
+
+jobs:
+  admit:
+    if: >-
+      github.repository == 'snaraj/platform' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && inputs.source == github.sha) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I -B scripts/ci/proxy_publish.py admit
+
+  build:
+    needs: admit
+    if: needs.admit.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.upload.outputs.digest }}
+      attempt: ${{ steps.upload.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./scripts/ci/install-tools.sh
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cache-binary: false
+          driver-opts: image=docker.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - name: Build both platforms without registry credentials
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=mode=max \
+            --label org.opencontainers.image.source=https://github.com/snaraj/platform \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/build.json" \
+            --output "type=oci,dest=$RUNNER_TEMP/proxy.tar" scripts/proxy
+      - id: upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I -B scripts/ci/proxy_publish.py upload
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./scripts/ci/install-tools.sh
+      - name: Verify source and registry, sign the index and verify its signature
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_ATTEMPT: ${{ needs.build.outputs.attempt }}
+          INDEX_DIGEST: ${{ needs.build.outputs.digest }}
+        run: python3 -I -B scripts/ci/proxy_publish.py sign

@@ -394,6 +394,21 @@ linkage, digest, attestations, and repository ownership. Package publication is
 not deployment promotion; CI never writes either chart digest or pushes to
 `main`.
 
+## Rebuild the obsync proxy
+
+The Proxy image workflow builds a candidate when a successful Platform release
+includes a change to the proxy build inputs or publisher. To retry a missed
+publication, select **Actions → Proxy image → Run workflow**, choose `main` and
+enter the full current commit ID. The signed, immutable source release and
+its successful checks must already cover this commit.
+
+Only use the `PROXY_IMAGE_PIN` from a successful signing job. The summary lists
+the source commit and both Linux image digests. A registry tag alone can refer
+to an unfinished upload. Verify the package link to this repository before
+making it public, then confirm anonymous pulls by digest. Propose the pin
+through a separate PR with the existing image checks. If any step fails,
+keep the current selection. No deployment runs from this workflow.
+
 ## Owner-account merge restriction
 
 The current threat model is public source for a privately operated, single-owner
