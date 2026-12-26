@@ -1,9 +1,12 @@
 """Allow/deny contract for the gh-pr-flow rules (scripts/validate_pr_flow.py)."""
 
+from collections import UserDict
 import re
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from . import test_ready_check_contract as ready_cases
 from .support import REPO_ROOT, load_script
 from .test_ready_check_contract import HEAD, LABELS, checks, comment
 
@@ -262,6 +265,35 @@ class ProtectedMergeTests(unittest.TestCase):
                    "publish-release", "delete-ref"):
             self.assertIsNotNone(MODULE.operation_denial(op), op)
             self.assertIsNotNone(MODULE.protected_merge_denial(op, review=self.review, current=self.current), op)
+
+    def test_body_binding_reaches_ready_on_the_same_head(self):
+        body = self.current["body"]
+        self.assertTrue(body)
+        receipt = ready_cases.BodyBindingTests.bound(body)
+        current = dict(self.current, comments=[receipt])
+        self.assertIsNone(MODULE.protected_merge_denial("squash", review=self.review, current=current))
+        current["body"] = body + " changed"
+        self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=self.review, current=current))
+        current["comments"] = [comment()]
+        self.assertIsNone(MODULE.protected_merge_denial("squash", review=self.review, current=current))
+
+    def test_malformed_evidence_returns_a_denial_without_raising(self):
+        self.assertIsNone(MODULE.protected_merge_denial("rebase", review=self.review, current=self.current))
+        runs = self.current["checks"]
+        for case, review, current in (
+            ("review", SimpleNamespace(**self.review._asdict()), self.current),
+            ("snapshot", self.review, UserDict(self.current)),
+            ("body", self.review, dict(self.current, body=1)),
+            ("null row", self.review, dict(self.current, checks=[None] + runs[1:])),
+            ("wrapped row", self.review, dict(self.current, checks=[UserDict(runs[0])] + runs[1:])),
+        ):
+            with self.subTest(case=case):
+                try:
+                    denial = MODULE.protected_merge_denial("rebase", review=review, current=current)
+                except (AttributeError, TypeError) as error:
+                    self.fail(f"expected denial, got {type(error).__name__}")
+                self.assertIsInstance(denial, str)
+                self.assertTrue(denial)
 
     def test_scope_operator_and_coordinator_cannot_be_inferred(self):
         for key in ("owner_account", "scope_approved", "independent_reviews", "independent_coordinator"):

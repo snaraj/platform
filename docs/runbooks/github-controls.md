@@ -90,14 +90,16 @@ repository owner configures and then observes this exact server state:
   published; enabling the control later does not retrofit an existing Release;
 - GitHub Private Vulnerability Reporting enabled so `SECURITY.md` names a
   private intake that the repository actually provides;
-- pull request, linear history, and signed commits required, with no bypass
-  actors;
+- the core `only-me-merge` ruleset requires pull requests, linear history
+  and signed commits. It has no update rule and no bypass actors.
+- The separate [owner-account restriction](#owner-account-merge-restriction)
+  is mandatory. Only `Owner-PR-Updates` has the owner account's PR-only
+  exception to its update rule.
 - strict required checks `dependency-review` and
   `repository-and-infrastructure`, each bound to GitHub Actions integration
   `15368`, with the branch current before merge;
 - force pushes and branch deletion disabled;
-- exactly `squash` and `rebase` enabled as merge methods, with no update rule
-  that would require a bypass merely to merge an otherwise passing PR;
+- exactly `squash` and `rebase` enabled as merge methods.
 - Actions enabled with server-side full-SHA pinning required, default workflow
   token permissions read-only, and workflow tokens unable to approve pull
   requests; and
@@ -222,9 +224,10 @@ The owner
 credential is load-bearing here: GitHub omits `bypass_actors` for ruleset
 callers without write access, so the runtime Administration-read App must not
 claim to prove the empty-bypass state.
-An authentication, pagination, schema, missing, extra, duplicated,
-foreign-integration, inverted, update-restricted, or bypass-bearing result emits
-no receipt. A successful receipt is necessary but not sufficient for Ready:
+Authentication, pagination or schema errors, missing, extra, duplicate,
+foreign or inverted rules, any core update restriction, any core or tag
+bypass, or any deviation from the exact owner-update rule prevent a receipt.
+A successful receipt is necessary but not sufficient for Ready:
 exact-head CI, current base, resolved findings, and a fresh independent approval
 remain required. The receipt grants no settings-write or merge authority.
 Only the independent coordinator changes Draft/Ready. Follow the
@@ -410,9 +413,12 @@ identify the human or agent operating it, attest a device or prove delegation.
    release consequence. Only this coordinator flips Ready and rechecks.
 3. Immediately before integration, refresh the PR and repeat the checks.
    Require the same PR, reviewed head and base, open and out of Draft.
-   Verify designation still covers the change. On any drift, blocker or
-   uncertainty stop and return to the coordinator. A changed head needs
-   fresh independent review and CI.
+   Verify designation still covers the change. Recheck effective write
+   access using current, complete owner-visible evidence, including inherited
+   and automation access. Confirm only the existing owner account can update
+   protected main through a PR. Stop on any additional writer, missing or
+   incomplete evidence, drift, blocker or uncertainty. Return to the
+   coordinator. A changed head needs fresh independent review and CI.
 4. Use only a protected squash or rebase PR merge with an expected head SHA.
    Verify the remote result. Never self-approve, bypass checks, enable
    auto-merge, push directly to main or force-push. Delegation excludes
