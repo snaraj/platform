@@ -61,11 +61,11 @@ outranks testability).
 
 ### E3 — interrupted stage upload / APT / containerd-kubelet / kubeadm
 
-Integrator-lane transactions (private launchers, receipted immutable
-stage, PREINSTALL classification, no-blind-reset rule). My lane holds the
-boundary only: no repair, no rerun, no package mutation; read-only
-sentinel observation; their receipts and 829-test suite are the evidence.
-Recorded here so the matrix is complete without duplicating authority.
+The integrator handles these transactions using private launchers, a
+verified immutable stage, PREINSTALL classification and the no-blind-reset
+rule. Platform operators may only inspect the sentinel. Do not repair,
+rerun or change packages. The integrator's receipts and 829-test suite
+provide the evidence.
 
 ### E4 — Calico/NetworkManager apply-verify-restore; NetworkPolicy proof failure
 

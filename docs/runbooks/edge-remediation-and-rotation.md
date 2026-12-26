@@ -48,7 +48,7 @@ retain their identities; this procedure does not authorize their replacement.
 
 ### A.0 Preconditions
 
-1. A maintenance moment the owner chose. Both changes take effect within
+1. Schedule a maintenance window with the owner. Both changes take effect within
    seconds and are reversible in the same place.
 2. The current edge-to-origin encryption mode is `full` or `strict`. Confirm it
    with ceremony C first (`zone-setting[<zone>/ssl]`). This matters: the loop

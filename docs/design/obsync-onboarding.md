@@ -1,24 +1,18 @@
 # obsync workload onboarding — reviewable proposal
 
-Dated 2026-09-07. Tracking issue: #348. Owner directive of the same date:
-deploy the obsync application into the homelab in its own namespace, `obsidian`.
+This proposal for #348 (2026-09-07) describes the `obsidian` namespace,
+private network route and storage prerequisites for obsync. It records
+the proposed ADR amendment and the steps that require operator review.
+It does not apply changes or confirm a deployment.
 
-This document is the REVIEWABLE PROPOSAL for the parts of that onboarding this
-repository must not write itself. Everything it proposes is stated in full —
-ADR amendment text, transport design, the storage ceremony — so the owner or
-the platform lane can act on it without reconstructing anything. Nothing here
-is applied by any tool.
-
-**Two repositories, and the split is load-bearing.** Since the application
-composition was extracted, `platform` (this repository) owns the namespace and
+**Repository responsibilities.** `platform` (this repository) owns the namespace and
 its Pod Security labels, the hash-bound budget and LimitRange, the reconciler
 and Helm RBAC in `kubernetes/flux-system/access.yaml`, and the Tunnel
-connector under `kubernetes/platform/cloudflare-public/`. It owns WHO may act.
+connector under `kubernetes/platform/cloudflare-public/`.
 `platform-k8s-infra` owns the four composition manifests — default-deny,
 `OCIRepository`, `HelmRelease`, `kustomization` — under
-`kubernetes/websites/obsync/`. It owns WHAT is applied. Neither half deploys
-anything on its own, and every row of section 4 names which repository carries
-it.
+`kubernetes/websites/obsync/`. Both repositories are required for deployment.
+Section 4 lists the repository for each step.
 
 ## 0. The identity tuple, once, so nothing below re-derives it
 
@@ -28,7 +22,7 @@ it.
 | Image | `ghcr.io/snaraj/obsync` |
 | Chart | `oci://ghcr.io/snaraj/charts/obsync` |
 | Publisher identity | `https://github.com/snaraj/obsync/.github/workflows/release-publisher.yml@refs/heads/main` |
-| Namespace | `obsidian` — the OWNER's namespace, not the application's |
+| Namespace | `obsidian` — operator-managed namespace with application-specific resource names |
 | Flux release / reconciler | `obsync` / `obsync-reconciler`, both in `obsidian` |
 | Chart source object | `obsync-chart` |
 | Composition repository | `snaraj/platform-k8s-infra`, `kubernetes/websites/obsync/` |
@@ -38,20 +32,13 @@ it.
 | Reachability | the owner's private WARP network only. No public hostname, no public DNS record, no Access application in front of a public origin. `publicUrl` is the empty string: the name lives in operator inputs, never in Git |
 | First release | v0.1.0, not yet published |
 
-**Everything the APPLICATION owns is `obsync` or starts with `obsync`; the
-NAMESPACE it lives in is `obsidian`, and the split is the owner's ruling of
-2026-09-07 rather than an accident.** The namespace is named for the owner's
-tooling and may later hold other Obsidian-related workloads that are not
-obsync. Every object inside it that belongs to this application therefore
-carries the application's name — reconciler, chart source, Flux release,
-connector instance, both Secrets, both volumes, the ServiceAccount — so a
-second workload admitted to that namespace later would not collide with any of
-them by NAME.
+**Naming (2026-09-07).** The namespace is `obsidian`. Application resources
+use the name or prefix `obsync` to avoid collisions with other Obsidian tools.
+This includes the reconciler, chart source, Flux release, connector instance,
+both Secrets, both volumes and the ServiceAccount.
 
-**That is a naming property and not an isolation property, and the difference
-matters enough to state twice.** Review of this branch made the point exactly:
-naming everything `obsync` says nothing about what a co-resident workload could
-reach. The namespace holds ONE reviewed workload today, and co-residency is a
+**A naming convention does not isolate workloads.** The namespace holds one
+reviewed workload. Co-residency is a
 future TRUST DECISION rather than something these names already secure. This
 design does not build a multi-tenant admission boundary and does not claim one.
 
@@ -105,24 +92,18 @@ append-only `## Amendment` section, the convention ADRs 0010, 0014, 0015 and
 0016 already use, so every pre-existing line stays byte for byte intact and
 what it corrects it corrects on the record.
 
-Lane note, and it matters for who applies this: AGENTS.md's owner lane re-cut
-of 2026-08-12 assigns the Cloudflare ADRs — "0006–0008, 0015, and successors"
-— to the DELIVERY lane, so ADR 0015 is a file that lane may edit. The
-commission for issue #348 nevertheless directed that no `docs/adr/**` file be
-touched on this branch, so the text is proposed here rather than applied.
+The 2026-08-12 scope in AGENTS.md assigns the Cloudflare ADRs (0006–0008,
+0015 and successors) to delivery. Issue #348 proposed the following change
+without modifying `docs/adr/**`.
 
-### Proposed text, verbatim
+### Proposed amendment
 
 > ## Amendment (2026-09-07) — a third Tunnel, private rather than public
 >
-> The decision above admits exactly two Tunnels because two PUBLIC websites
-> existed and each needed one public hostname. The owner's ruling of
-> 2026-09-07 adds a third workload, `obsync` (the obsync live-sync server),
-> to the same cluster. It is not public content: it is a personal sync server
-> whose dashboard is an administrative surface and whose `/v1/*` API is what
-> the Obsidian plugin and the mobile client speak. This section extends the
-> decision to it and changes nothing about the two sites; every prior line
-> stands.
+> The two public websites each require a public hostname. The 2026-09-07
+> proposal adds a third workload, `obsync`, to the same cluster. Its
+> administrative dashboard and the `/v1/*` API used by the Obsidian plugin
+> and mobile client are private. The two public routes remain unchanged.
 >
 > The third Tunnel shares no object, token, DNS record or failure domain with
 > either site, and differs from both in the property that matters:
@@ -194,7 +175,7 @@ edge's connecting-address and request-id headers on every request and refuse
 requests that lack them. Those headers are added by Cloudflare's HTTP edge on
 a PUBLIC hostname path. A private WARP route does not traverse that edge, so
 they are never set — and a server configured for `cloudflare` would refuse
-every single request from the owner's own laptop.
+all requests on the private route.
 
 **`trustedProxyCidrs: []`.** Empty is the strict setting rather than the lazy
 one: in `none` mode the server believes a forwarded address only from a listed
