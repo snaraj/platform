@@ -5,8 +5,10 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import stat
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -152,12 +154,42 @@ class Bootstrap(unittest.TestCase):
                     self.invoke()
             key = next(iter(obj))
             for raw in (encode({**obj, "extra": True}), b"{" + json.dumps(key).encode() + b":0," + original[1:],
-                        b"["*1200+b"]"*1200, b" "*17000, b""):
+                        b"["*1200+b"]"*1200, b""):
                 path.write_bytes(raw)
                 self.invoke()
             path.unlink()
             self.invoke()
             path.write_bytes(original)
+
+    def test_pin_size_boundary(self):
+        # Both inputs are valid JSON. Pin the limit independently of the verifier.
+        original = self.pin.read_bytes()
+        padded = original.ljust(16384, b" ")
+        self.assertEqual(len(padded), 16384)
+        self.pin.write_bytes(padded)
+        self.invoke(ok=True)
+        self.pin.write_bytes(padded + b" ")
+        self.invoke()
+
+    def test_pin_linked_parent(self):
+        direct = self.pin.parent / "direct"
+        direct.mkdir()
+        pin = self.pin.rename(direct / "pin")
+        self.args[2] = str(pin)
+        self.invoke(ok=True)
+        alias = direct.parent / "alias"
+        alias.symlink_to(direct, target_is_directory=True)
+        self.args[2] = str(alias / "pin")
+        self.invoke()
+
+    def test_nonregular_before_open(self):
+        # Only the reported file type changes. Never open a real special file.
+        self.assertEqual(BOOT.regular(self.pin), self.pin.read_bytes())
+        info = SimpleNamespace(st_mode=stat.S_IFIFO | 0o600, st_nlink=1)
+        with patch.object(Path, "lstat", return_value=info), patch.object(Path, "open") as opened:
+            with self.assertRaises(ValueError):
+                BOOT.regular(self.pin)
+            opened.assert_not_called()
 
     def test_refuse_other_versions_and_unapproved_projection(self):
         self.approve("0.5.0")
