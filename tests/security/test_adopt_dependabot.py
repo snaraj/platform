@@ -155,7 +155,8 @@ class AdoptionTests(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=self.root, env=self.env, check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def adopt(self, peeled=NEW, author=("dependabot[bot]", 49699333, "Bot")):
+    def adopt(self, peeled=NEW, author=("dependabot[bot]", 49699333, "Bot"), *,
+              lane="opus5.5-high", signature="- Opus5.5"):
         real_run = MODULE.run
 
         def run(argv, **kwargs):
@@ -170,7 +171,13 @@ class AdoptionTests(unittest.TestCase):
                 patch.object(MODULE, "peel", return_value=peeled), \
                 patch.object(MODULE, "protected_base", return_value=self.base), \
                 patch.object(MODULE, "signing_key", return_value=""):
-            return MODULE.adopt(455, "opus5.5-high", "- Opus5.5", root=self.root)
+            return MODULE.adopt(455, lane, signature, root=self.root)
+
+    def test_model_neutral_codex_adoption(self):
+        branch = self.adopt(lane="codex-high", signature="- Codex")
+        self.assertTrue(branch.startswith("codex-high/455-"), branch)
+        self.assertEqual(self.git("log", "-1", "--format=%B", branch).splitlines()[-1], "- Codex")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
     def test_one_commit_on_main_with_the_pins_and_the_fragment(self):
         branch = self.adopt()
