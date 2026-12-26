@@ -149,6 +149,14 @@ class Handoff(unittest.TestCase):
         write(self.pin, self.approved)
         self.invoke()
 
+    def test_invalid_archive_even_with_an_agreeing_pin(self):
+        for value in (self.digest, "d"*64, "0"*64, "f"*63, "z"*64):
+            with self.subTest(archive=value[:3], length=len(value)):
+                self.approved["release"]["archiveSha256"] = value
+                write(self.pin, self.approved)
+                write(self.library, dict(self.fields, archive=value))
+                self.invoke()
+
     def test_bundle_drift(self):
         extra = self.path / "other.yaml"
         extra.touch()
