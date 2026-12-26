@@ -39,7 +39,8 @@ class Publisher(unittest.TestCase):
     def setUp(self):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ))
-        self.raw, self.digest = encode(index())
+        self.records = {}
+        self.build_records()
         (self.temp / "build.json").write_text(json.dumps({"containerimage.digest": self.digest}))
         self.env = dict(GITHUB_API_URL=P.T.API_ROOT, GITHUB_REPOSITORY="snaraj/platform",
                         GITHUB_REPOSITORY_ID=str(P.T.E.REPOSITORY_ID), GITHUB_SHA=SOURCE,
@@ -70,7 +71,40 @@ class Publisher(unittest.TestCase):
         self.command = self.enterContext(patch.object(P, "command", side_effect=self.response))
         self.log = self.enterContext(patch.object(P.T, "log"))
 
+    def build_records(self, defect=None):
+        obj = index()
+        pairs = iter(obj["manifests"])
+        for image, proof in zip(pairs, pairs, strict=True):
+            target = image["digest"]
+            arch = image["platform"]["architecture"]
+            package = f"pkg:docker/ghcr.io/snaraj/platform-obsync-proxy@sha-{SOURCE}-300-2?platform=linux%2F{arch}"
+            name = {"name": package, "digest": {"sha256": target[7:]}}
+            if defect == "arm64 name" and arch == "arm64":
+                name["name"] = package.replace("snaraj/", "other/")
+            if defect == "stale tag":
+                name["name"] = package.replace("-300-2", "-300-1")
+            if defect == "wrong arch" and arch == "arm64":
+                name["name"] = package.replace("arm64", "amd64")
+            statement = {"_type": "https://in-toto.io/Statement/v1", "subject": [name],
+                         "predicateType": "https://slsa.dev/provenance/v1", "predicate": {"buildDefinition": {}}}
+            if defect == "empty":
+                statement["subject"] = []
+            if defect == "missing":
+                del statement["subject"]
+            if defect == "swapped":
+                name["digest"]["sha256"] = obj["manifests"][2]["digest"][7:]
+            raw, blob = encode(statement)
+            self.records[blob] = raw if defect != "layer bytes" else raw + b" "
+            parent = obj["manifests"][2]["digest"] if defect == "wrong parent" else target
+            raw, record = encode({"subject": {"digest": parent},
+                                  "layers": [{"mediaType": "application/vnd.in-toto+json", "digest": blob}]})
+            self.records[record] = raw if defect != "manifest bytes" else raw + b" "
+            proof["digest"] = record
+        self.raw, self.digest = encode(obj)
+
     def response(self, *argv):
+        if argv[-1].startswith(P.IMAGE + "@") and argv[2] == "fetch":
+            return self.records[argv[-1].split("@")[1]]
         if argv[:3] == ("oras", "manifest", "fetch-config"):
             return json.dumps({"os": "linux", "architecture": argv[4].split("/")[1],
                                "config": {"Labels": self.labels, "User": "101:101"}})
@@ -124,11 +158,21 @@ class Publisher(unittest.TestCase):
         self.login.assert_not_called()
         self.command.assert_not_called()
 
+    def test_rejects_unbound_records_before_signing(self):
+        for defect in ("empty", "missing", "swapped", "wrong parent", "layer bytes", "manifest bytes",
+                       "arm64 name", "stale tag", "wrong arch"):
+            with self.subTest(defect=defect):
+                self.build_records(defect)
+                self.env["INDEX_DIGEST"] = self.digest
+                self.assertRaises(P.T.Refusal, self.execute, "sign")
+        self.assertFalse(any(c.args[0] == "cosign" for c in self.command.call_args_list))
+        self.log.assert_not_called()
+
     def test_stale_at_commit_point(self):
         for phase in ("upload", "sign"):
             self.tip.side_effect = [SOURCE, "b" * 40]
             self.assertRaises(P.T.Refusal, self.execute, phase)
-        self.assertTrue(all(c.args[1] == "manifest" for c in self.command.call_args_list))
+        self.assertTrue(all(c.args[:2] in (("oras", "manifest"), ("oras", "blob")) for c in self.command.call_args_list))
         self.log.assert_not_called()
 
     def test_foreign_config_and_future_build(self):
@@ -151,7 +195,8 @@ class Publisher(unittest.TestCase):
         self.command.reset_mock()
         self.env["GITHUB_RUN_ATTEMPT"] = "3"
         self.assertEqual(self.execute("sign"), "verified=true")
-        read, first, second, sign, verify, reread = [c.args for c in self.command.call_args_list]
+        read, first, second, *records, sign, verify, reread = [c.args for c in self.command.call_args_list]
+        self.assertEqual([a[1:3] for a in records], [("manifest", "fetch"), ("blob", "fetch")] * 2)
         self.assertEqual({first[4], second[4]}, {"linux/arm64", "linux/amd64"})
         self.assertEqual(first[-1], sign[-1])
         self.assertEqual(read, reread)
@@ -165,7 +210,7 @@ class Publisher(unittest.TestCase):
 
     def test_unverified_candidate_never_announced(self):
         def altered_index(*argv):
-            if argv[:3] == ("oras", "manifest", "fetch"):
+            if argv[:3] == ("oras", "manifest", "fetch") and argv[-1].startswith(P.IMAGE + ":sha-"):
                 return self.raw + b" "
             return self.response(*argv)
 
@@ -215,6 +260,7 @@ class Publisher(unittest.TestCase):
         self.assertNotIn(": write", admit)
         self.assertNotIn("id-token:", build)
         self.assertIn("needs.admit.outputs.publish == 'true'", build)
+        self.assertIn('--tag "ghcr.io/snaraj/platform-obsync-proxy:sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', build)
         self.assertIn("linux/amd64,linux/arm64 --provenance=mode=max", build)
         self.assertIn('dest=$RUNNER_TEMP/proxy.tar" scripts/proxy\n', build)
         self.assertIn("needs.build.outputs.digest", sign)
