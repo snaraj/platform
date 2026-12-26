@@ -19,6 +19,8 @@ proxy_test_input := {
 }
 
 test_proxy_positive if {
+  not approved_workload_image(obsync_proxy_image)
+  not approved_workload_image(replace(obsync_proxy_image, "@", ":candidate@"))
   count(deny) == 0 with input as proxy_test_input
 }
 

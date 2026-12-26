@@ -2410,6 +2410,8 @@ deny contains msg if {
 # repository rule above, and because the digest-only form must stay valid for
 # a rollback pin that names no release.
 approved_workload_image(image) if {
+  # Only valid_obsync_proxy_container admits this package and its pinned digest.
+  not regex.match("^ghcr[.]io/snaraj/platform-obsync-proxy[:@]", image)
   regex.match("^(ghcr[.]io/(snaraj|fluxcd)/[A-Za-z0-9._/-]+(:[A-Za-z0-9._-]+)?|cloudflare/cloudflared:[A-Za-z0-9._-]+)@sha256:[0-9a-f]{64}$", image)
 }
 

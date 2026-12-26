@@ -56,12 +56,17 @@ NetworkPolicy. There is no Secret, Ingress, LoadBalancer, NodePort, CA service,
 certificate controller or public route in that root. It is not included in a
 broad Flux reconciliation root by this change.
 
-The upstream unprivileged NGINX image is pinned in `versions.env` and repeated
+The Platform unprivileged NGINX image is pinned in `versions.env` and repeated
 in the manifest and closed policy. The image runs as UID/GID 101 with all
 capabilities dropped, no privilege escalation, a read-only root and a bounded
 memory-backed `/tmp`. It starts NGINX directly, without image entrypoint scripts.
-Digest and upstream source annotations establish the selected bytes and stated
-origin; they are not a cryptographic publisher-signature claim. CI scans the
+Before the transport test pulls the index, Cosign verifies the protected
+Proxy image workflow identity, GitHub issuer and source commit recorded
+in `versions.env`. Follow the [rebuild procedure](github-controls.md#rebuild-the-obsync-proxy)
+and confirm anonymous access, both Linux manifests and their build records
+before proposing a replacement. For rollback, restore a previously verified
+Platform digest, matching source and policy together by PR. If none qualifies,
+keep activation on hold and rebuild from a reviewed release. CI scans the
 exact selected proxy image for high/critical known vulnerabilities, without
 ignoring unfixed findings.
 
