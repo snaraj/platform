@@ -13,10 +13,11 @@ from .test_ready_check_contract import HEAD, LABELS, checks, comment
 MODULE = load_script("validate_pr_flow.py")
 
 AGENTS_CONTRACT = REPO_ROOT / "AGENTS.md"
-# The agent-label roster as AGENTS.md writes it: a backticked label followed by
-# the model it names, inside the "Agent labels" bullet. Parsing that bullet
-# alone keeps every other backticked word in the contract out of the set.
-AGENT_LABEL_ROSTER = re.compile(r"`([a-z0-9][a-z0-9.-]*)`\s*\((?:Claude|ChatGPT|GPT)[^)]*\)")
+# The roster names a model or gives a model-neutral authorship description.
+AGENT_LABEL_ROSTER = re.compile(
+    r"`([a-z0-9][a-z0-9.-]*)`"
+    r'(?:\s*\((?:Claude|ChatGPT|GPT)[^)]*\)| label \(description "Authored by [^"]+"\))'
+)
 
 
 class BranchRuleTests(unittest.TestCase):
@@ -68,14 +69,7 @@ class BranchRuleTests(unittest.TestCase):
 
 
 class AgentLaneNamespaceTests(unittest.TestCase):
-    """Issue #137: the namespace list had fallen behind the label taxonomy.
-
-    `opus5/`, `opus4.8/`, `sonnet5/` and `daybreak-blue/` were all DENY while
-    real work shipped from exactly those branches. The measured consequence
-    was none — this validator is documentary, wired to no gate, and improving
-    it wires it nowhere new — but a policy file that denies the repository's
-    own convention is a trap for whoever eventually does wire it up.
-    """
+    """Dependency adoption checks the lane registry before creating a branch."""
 
     def test_every_registered_lane_is_allowed_in_both_grammars(self):
         for lane in MODULE.AGENT_LANES:
@@ -99,6 +93,7 @@ class AgentLaneNamespaceTests(unittest.TestCase):
             "- **Agent labels.**", 1
         )[1].split("\n- **", 1)[0]
         documented = set(AGENT_LABEL_ROSTER.findall(bullet))
+        self.assertIn("codex", documented)
         self.assertGreaterEqual(
             len(documented),
             4,
@@ -123,6 +118,8 @@ class AgentLaneNamespaceTests(unittest.TestCase):
 
     def test_an_unregistered_lane_or_effort_is_still_denied(self):
         for name in (
+            "codexx/97-topic",
+            "codex-turbo/97-topic",
             "opus9/some-topic",
             "opus5-turbo/97-topic",
             "daybreak/97-topic",

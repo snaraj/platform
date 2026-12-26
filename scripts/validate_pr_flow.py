@@ -24,6 +24,7 @@ PROTECTED_BRANCHES = frozenset({"main", "master", "HEAD"})
 # there but missing here fails loudly instead of silently denying real work.
 AGENT_LANES = (
     "5.6-sol",
+    "codex",
     "daybreak-blue",
     "fable5",
     "opus4.8",
