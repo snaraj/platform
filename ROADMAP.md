@@ -78,8 +78,9 @@ These hold at every phase and are never traded away:
 - **Zero spend** on any platform — free tiers only; nothing metered is ever enabled.
 - **Security and privacy are never traded** for performance or convenience;
   controls fail closed with no runtime bypass.
-- **The owner is the sole merge and live-mutation authority** — agents propose;
-  only the owner merges to `main` or applies changes to live systems.
+- **Protected merges** follow [merge authority](AGENTS.md#github-conventions).
+  Only the owner or an owner-designated agent may merge through the owner
+  account. Only the owner may apply changes to live systems.
 
 ## Milestones
 

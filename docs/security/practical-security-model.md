@@ -56,9 +56,9 @@ escalation trigger.
   handling decided by the owner (no silent rewrites).
 
 ### T2. Malicious or unreviewed repository change
-- Now (REQUIRED): PR-only main, owner-only merge; agents hold non-admin
-  write with no bypass; required status checks named and enforced once the
-  owner activates them (Gate 0).
+- Require PR-only main and the [owner-account merge rule](../runbooks/github-controls.md#owner-account-merge-restriction).
+  Designation grants no additional permissions or security bypass. Require
+  named status checks and independent review.
 - Remaining: owner activates rulesets on all three repositories; required
   checks list finalized.
 - Accepted risk: single-owner review is one pair of eyes; machine review is
