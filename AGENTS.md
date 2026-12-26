@@ -327,10 +327,13 @@ and dependency-governed Draft capacity is recorded durably in
   The reviewed quota and evidence binding are enforced by Conftest and the
   repository validators.
 
+- `ROADMAP.md` — the owner assigned the merge wording in issue #473 to
+  delivery for this change only. Live authority and other paths stay unchanged.
+
 **A path in neither list is not implicitly delivery.** Silence is not
 permission. Declare the crossing in the pull request body before touching
 the path, obtain an owner or peer ruling (a scope adjudication only —
-never a merge approval, and the owner alone merges), and then — this part
+never a merge approval), and then — this part
 is an obligation, not a courtesy — amend the rulings above with the
 answer, in the same pull request or the next one you open. A ruling left
 in a review thread is a question the next agent has to ask again.
@@ -341,10 +344,11 @@ Delivery-lane requirements, explicit and numbered:
    and the GitHub-hosted runner only, and no third-party service ever
    receives repository content, tokens, or measurements — the coverage gate
    is self-hosted for exactly this reason.
-2. Owner-only merges and immutable history: the repository owner alone merges. An agent must
-   NEVER merge, auto-merge, squash, rebase into, or push `main`; must never
-   force-push, delete refs, or create tags; and must stop and question even a
-   later request to do so. Corrections are additive commits or a fresh branch.
+2. Protected PRs and immutable history. Only the owner or an agent the
+   owner designates for the scope may merge, under **Merge authority** below.
+   Never push directly to `main`, bypass protection, enable auto-merge,
+   force-push or rewrite published history. Agents must refuse ref deletion,
+   tags and release operations. Use additive commits or a fresh branch.
 3. Commit-metadata privacy: the GitHub noreply address appears in both the
    author and the committer fields of every outgoing commit; the
    immutable-history gate (`scripts/validate_publication_history.py`)
@@ -382,7 +386,7 @@ Delivery-lane requirements, explicit and numbered:
    it), requires the latest Release to be exact, derives exactly one next patch,
    and publishes an annotated plain `vX.Y.Z` tag plus an exact immutable GitHub
    Release at the current main tip, binding every fragment merged since the
-   previous Release. Merging is the owner's only routine release action. Starting
+   previous Release. The protected merge triggers publication. Starting
    with `v0.1.41`, that Release carries exactly the canonical identity JSON and
    its detached Sigstore bundle; `v0.1.40` is the sole zero-asset transition
    predecessor. Release notes bind the
@@ -443,8 +447,8 @@ Four tiers, and a change takes the highest tier any of its paths earns:
   signing, digests, immutable artifacts, destructive operations, workflows,
   policies, validators, the safety invariants, and anything the delivery-lane
   requirements gate — take focused tests, a mutation kill matrix, one full CI
-  cycle at the exact head, ONE independent adversarial review, and owner
-  merge.
+  cycle at the exact head, ONE independent adversarial review, and a
+  protected PR merge under the rule below.
 - **Normal code changes** take focused tests and one full local gate; a live
   check only when runtime behavior changes; one review.
 - **Documentation and metadata** run the relevant checks and take one
@@ -454,7 +458,7 @@ Four tiers, and a change takes the highest tier any of its paths earns:
   No tier ever skips the secret scans or the publication gate.
 
 Nothing here relaxes a fail-closed control at a real trust boundary: the
-safety invariants, owner-only merge, commit identity and signing, digest-only
+safety invariants, protected PR integration, commit identity and signing, digest-only
 deploys, the secretless repository, protected-branch settings, and the release
 transition gates are the same in every tier. Exact-head discipline is also
 unchanged for whatever review DOES run — a verdict binds the head it names.
@@ -491,12 +495,12 @@ the delta, never replace its receipt. Validate the shape with
 pull-request <receipt>`; the
 validator rejects issue resources and proves receipt SHAPE only — it never
 sees who posted the comment, so the coordinator reads the posting actor from
-GitHub. If the owner merged first, record a post-merge audit rather than
-retroactive approval.
+GitHub. If a PR merged prematurely, record a post-merge audit. Never
+backdate approval.
 
 **Main Worker Ready receipt — RETIRED** (owner reduction, 2026-08-22). There is
 no separate Main Worker pass: after an exact-head `APPROVE` and green required
-checks at that head, the coordinator flips Ready and the owner merges. No
+checks at that head, the coordinator alone flips Ready. No
 `ROLE: MAIN-WORKER` receipt is required, none is a Ready input, and no lane may
 reintroduce one as a local convention.
 
@@ -554,7 +558,7 @@ coordinator context is distinct from both author and reviewer and
 performs that flip. The flip happens only once the verdict is APPROVE
 (or its findings are fixed and re-verified), no owner or peer comment is
 outstanding, and every check is green at the exact head. A coordination
-action never confers merge authority; the owner alone merges. The evidence
+action never confers merge authority. The evidence
 comment remains on the PR as the permanent record.
 
 A receipt is at most 6,000 bytes, enforced by
@@ -572,14 +576,13 @@ match is the coordinator's. NO TOOL FLIPS READY, promoter included. The commissi
 and the PR body the actuals; a material overrun — a doubling — takes a design
 reset before Ready, and green gates alone never make a PR Ready.
 
-A green check, a peer approval, or a ready state is evidence, never
-authority: the owner alone merges.
+A green check, a peer approval or Ready alone cannot authorize a merge.
 
 ## GitHub conventions
 
 - **Issues first.** Substantive work is tracked as a labeled issue before or
   alongside its PR; a standalone exact `Closes #N` targets a same-repository
-  issue so only the owner merge closes it.
+  issue so the protected merge closes it.
   Use the governed issue form: problem/invariant, acceptance, threats, tests and
   mutations, exclusions, rollout/rollback, labels, owner assignee, exact
   release milestone, and linked PR are required evidence.
@@ -606,12 +609,11 @@ authority: the owner alone merges.
   cross-repository issue-review label exists. Existing issue uses of
   `requires-review` are migration residue for coordinator cleanup, not review
   readiness. The label is never a substitute for Draft/Ready state, a fresh
-  APPROVE receipt, or owner merge authority.
+  APPROVE receipt, or scope authorization.
   The APPROVE verdict and the flip by the coordinator are necessary but not
   sufficient. Ready means zero unresolved blockers across code, CI, review,
   sequencing, settings, metadata, or any other declared gate.
-  Owner review or owner merge authority does not waive a blocker; a
-  blocker-bearing PR stays Draft.
+  No actor can waive a blocker. A blocked PR stays Draft.
   Ordinary labels, body text, and process comments are coordination signals,
   never security invariants: they are written by the same lane that authored
   the change and carry no more authority than that. The control evidence is
@@ -645,19 +647,33 @@ authority: the owner alone merges.
   there is no fixed count ceiling. Publish independent and dependent work as
   Draft PRs when dependency edges, collision paths, one-writer-per-branch
   ownership, and reviewer capacity are explicit. Open work never broadens
-  authority: the owner alone merges, and unresolved sequencing or collision
-  risk keeps each affected PR Draft.
-- **Merge authority.** THE OWNER ALONE MERGES. Never merge, never
-  self-approve, never treat a peer approval or a green check as
-  authority, and never force-push a shared ref. Every PR opens as a
-  draft.
+  authority. Unresolved sequencing or collision risk keeps each affected
+  PR Draft.
+- **Merge authority.** Every PR opens as Draft. Only the owner or an
+  owner-designated agent acting within the approved scope may merge through
+  the owner's existing account on a trusted workstation. The owner may
+  direct that work from a paired phone. Pairing confers no authority.
+  Never self-approve. An authorized author may merge only after independent
+  review and a separate coordinator's Ready decision.
+  - The coordinator, distinct from author and reviewer, verifies every
+    required independent review and CI result at the exact head, current
+    protected base, scope approvals and all merge-readiness conditions
+    below. Only that coordinator flips Ready and re-verifies.
+  - Immediately before merging, confirm the same open, non-Draft PR, exact
+    reviewed head and current base, intact approvals, green checks, resolved
+    discussions, sequencing and authorization. Bind the protected merge to
+    the reviewed head. Stop on drift, revocation, doubt or any blocker.
+    Revalidate through the coordinator. A new head requires fresh review
+    and checks. Follow the [controls runbook](docs/runbooks/github-controls.md#owner-account-merge-restriction).
+  - This grants no additional account, permission, bypass, release operation
+    or live-system authority.
 - **Milestones.** Every PR and issue carries one. Release milestones close
   when the release ships; completed arcs close their milestone.
 - **Assignee.** The owner is assignee on every PR and issue (authorship is
   already the owner's account by token identity).
 - **Linear history.** Merge commits are disabled in repository settings;
-  the owner merges by squash (or rebase). Branches auto-delete on merge;
-  stale local branches are pruned as work lands. History is append-only
+  use a protected squash or rebase merge. Branches auto-delete on merge.
+  Stale local branches are pruned as work lands. History is append-only
   and never rewritten.
 - **Commits.** Detailed bodies to the review protocol's evidence standard —
   problem, mechanism, enumerated changes, evidence — signed per lane.
@@ -679,7 +695,7 @@ authority: the owner alone merges.
   checks succeed, protected base is current, all discussions/findings are
   resolved, metadata/scope/order remain exact, and the platform patch-release
   consequence is proven. Only the coordinator flips Ready and re-verifies;
-  author and reviewer never do. Nobody but the repository owner merges.
+  author and reviewer never do. Apply **Merge authority** separately.
 
 ## Parallel agents in one checkout
 
@@ -723,7 +739,7 @@ skills folder that a fresh clone does not carry.
   are pinned per command per "Commit identity mechanics", and one lane's
   config write poisons all of them. A branch checked out in any worktree
   cannot be deleted or checked out elsewhere; that lock marks live ownership.
-- **Clean only your own lane, and only after the owner merges.** Confirm the
+- **Clean only your own lane, and only after a verified merge.** Confirm the
   merge against the remote, then remove your worktree and delete your branch
   from the main checkout with `git worktree remove` and `git branch -d` — no
   `--force`, no `-D`. Those refusals are the safety net: a dirty tree or an
@@ -780,8 +796,8 @@ The complete delivery loop, each step gated by the sections around it:
    every required check green, the coordinator flips Ready — there is no
    second receipt between them.
 8. **Owner comments** are handled per the owner review protocol below.
-9. **The owner merges.** Nothing you can do — approval, green checks,
-   ready state — substitutes for that.
+9. **Apply Merge authority.** Recheck the exact PR before integration.
+   Verify the remote merge before cleanup.
 
 ## Commit identity mechanics
 

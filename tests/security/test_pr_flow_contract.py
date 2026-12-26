@@ -1,9 +1,14 @@
 """Allow/deny contract for the gh-pr-flow rules (scripts/validate_pr_flow.py)."""
 
+from collections import UserDict
 import re
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
+from . import test_ready_check_contract as ready_cases
 from .support import REPO_ROOT, load_script
+from .test_ready_check_contract import HEAD, LABELS, checks, comment
 
 MODULE = load_script("validate_pr_flow.py")
 
@@ -227,6 +232,117 @@ class OperationRuleTests(unittest.TestCase):
             self.assertIsNotNone(MODULE.operation_denial(operation), operation)
         for unknown in ("", None, "deploy", "override"):
             self.assertIsNotNone(MODULE.operation_denial(unknown), repr(unknown))
+
+
+class ProtectedMergeTests(unittest.TestCase):
+    def setUp(self):
+        ready = load_script("ready_check.py")
+        self.review = MODULE.MergeReview(
+            7, HEAD, "2" * 40, "owner-designated-agent", owner_account=True,
+            scope_approved=True, independent_reviews=True, independent_coordinator=True)
+        pull = dict(number=7, head=dict(sha=HEAD), draft=False, state="open", body="scope",
+                    base=dict(sha=self.review.base, ref="main",
+                              repo=dict(default_branch="main", id=ready.EPOCH.REPOSITORY_ID)),
+                    labels=[dict(name=name) for name in LABELS])
+        runs = [dict(c, head_sha=HEAD) for c in checks()]
+        responses = [pull, {"behind_by": 0}, {"total_count": len(runs), "check_runs": runs}, [comment()]]
+        with patch.object(ready, "gh", side_effect=responses):
+            self.current = ready.snapshot("example/project", 7)
+        self.current.update(number=pull["number"], repositoryId=pull["base"]["repo"]["id"],
+                            baseSha=pull["base"]["sha"])
+
+    def test_only_explicit_methods_with_complete_independent_evidence(self):
+        for op in ("squash", "rebase"):
+            self.assertIsNotNone(MODULE.operation_denial(op + "-merge"))
+            self.assertIsNotNone(MODULE.protected_merge_denial(op))
+            self.assertIsNotNone(MODULE.protected_merge_denial(op, review=self.review))
+            self.assertIsNotNone(MODULE.protected_merge_denial(op, current=self.current))
+            for actor in ("owner", "owner-designated-agent"):
+                review = self.review._replace(operator=actor)
+                self.assertIsNone(MODULE.protected_merge_denial(op, review=review, current=self.current))
+        for op in ("merge", "auto-merge", "ready-author", "ready-reviewer", "approve-self",
+                   "bypass", "rebase-main", "push-main", "force-push", "create-tag",
+                   "publish-release", "delete-ref"):
+            self.assertIsNotNone(MODULE.operation_denial(op), op)
+            self.assertIsNotNone(MODULE.protected_merge_denial(op, review=self.review, current=self.current), op)
+
+    def test_body_binding_reaches_ready_on_the_same_head(self):
+        body = self.current["body"]
+        self.assertTrue(body)
+        receipt = ready_cases.BodyBindingTests.bound(body)
+        current = dict(self.current, comments=[receipt])
+        self.assertIsNone(MODULE.protected_merge_denial("squash", review=self.review, current=current))
+        current["body"] = body + " changed"
+        self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=self.review, current=current))
+        current["comments"] = [comment()]
+        self.assertIsNone(MODULE.protected_merge_denial("squash", review=self.review, current=current))
+
+    def test_malformed_evidence_returns_a_denial_without_raising(self):
+        self.assertIsNone(MODULE.protected_merge_denial("rebase", review=self.review, current=self.current))
+        runs = self.current["checks"]
+        for case, review, current in (
+            ("review", SimpleNamespace(**self.review._asdict()), self.current),
+            ("snapshot", self.review, UserDict(self.current)),
+            ("body", self.review, dict(self.current, body=1)),
+            ("null row", self.review, dict(self.current, checks=[None] + runs[1:])),
+            ("wrapped row", self.review, dict(self.current, checks=[UserDict(runs[0])] + runs[1:])),
+        ):
+            with self.subTest(case=case):
+                try:
+                    denial = MODULE.protected_merge_denial("rebase", review=review, current=current)
+                except (AttributeError, TypeError) as error:
+                    self.fail(f"expected denial, got {type(error).__name__}")
+                self.assertIsInstance(denial, str)
+                self.assertTrue(denial)
+
+    def test_scope_operator_and_coordinator_cannot_be_inferred(self):
+        for key in ("owner_account", "scope_approved", "independent_reviews", "independent_coordinator"):
+            for value in (False, 1, None):
+                review = self.review._replace(**{key: value})
+                self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=review,
+                                                            current=self.current), (key, value))
+        for actor in ("agent", "paired-phone", "author", "reviewer", "coordinator", None):
+            self.assertIsNotNone(MODULE.protected_merge_denial("rebase", current=self.current,
+                                                        review=self.review._replace(operator=actor)))
+
+    def test_reject_drift_or_lost_ready_evidence(self):
+        runs = self.current["checks"]
+        for key, value in (
+            ("repositoryId", 0), ("repositoryId", float(self.current["repositoryId"])),
+            ("number", 8), ("number", 7.0), ("head", "3" * 40), ("baseSha", "4" * 40),
+            ("draft", True), ("draft", 0), ("state", "closed"), ("baseRef", "topic"),
+            ("behind_by", 1), ("behind_by", False), ("labels", []), ("comments", []),
+            ("comments", [comment(head="5" * 40)]), ("comments", [comment(uid=1)]),
+            ("comments", [comment(), comment(verdict="REQUEST-CHANGES")]),
+            ("comments", [None]), ("checks", runs[1:]),
+            ("checks", [dict(runs[0], head_sha="6" * 40)] + runs[1:]),
+            ("checks", [dict(runs[0], conclusion="failure")] + runs[1:]),
+            ("checks", runs[:-1] + [dict(runs[-1], status="in_progress")]),
+        ):
+            current = dict(self.current, **{key: value})
+            self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=self.review,
+                                                        current=current), key)
+        for key in ("labels", "checks", "comments"):
+            current = dict(self.current, **{key: tuple(self.current[key])})
+            self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=self.review,
+                                                        current=current), key)
+        other = dict(self.current, baseRef="topic", defaultBranch="topic")
+        self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=self.review, current=other))
+        for key in self.current:
+            partial = self.current.copy()
+            del partial[key]
+            self.assertIsNotNone(MODULE.protected_merge_denial("rebase", review=self.review,
+                                                        current=partial), key)
+
+    def test_matching_malformed_targets_are_still_denied(self):
+        bad_review = self.review._replace(number=7.0)
+        self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=bad_review, current=self.current))
+        for field, key, value in (("number", "number", 0), ("number", "number", True),
+                                  ("base", "baseSha", HEAD), ("base", "baseSha", "f" * 39),
+                                  ("base", "baseSha", "0" * 40), ("base", "baseSha", 1)):
+            review = self.review._replace(**{field: value})
+            current = dict(self.current, **{key: value})
+            self.assertIsNotNone(MODULE.protected_merge_denial("squash", review=review, current=current))
 
 
 if __name__ == "__main__":

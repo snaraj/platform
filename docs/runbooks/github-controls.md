@@ -81,7 +81,7 @@ next patch from the protected tag ledger anchored at `v0.1.9` and releases
 the green main tip; see
 [`platform-source-releases.md`](./platform-source-releases.md) for the exact
 fragment rule, the tip-only decision table and the dependency queue. That code cannot
-prevent an owner from merging a failing or stale PR
+prevent a failing or stale PR from merging
 when server-side checks are optional, and repository code cannot make a GitHub
 Release immutable. The automatic-release policy must not become Ready until the
 repository owner configures and then observes this exact server state:
@@ -90,14 +90,16 @@ repository owner configures and then observes this exact server state:
   published; enabling the control later does not retrofit an existing Release;
 - GitHub Private Vulnerability Reporting enabled so `SECURITY.md` names a
   private intake that the repository actually provides;
-- pull request, linear history, and signed commits required, with no bypass
-  actors;
+- the core `only-me-merge` ruleset requires pull requests, linear history
+  and signed commits. It has no update rule and no bypass actors.
+- The separate [owner-account restriction](#owner-account-merge-restriction)
+  is mandatory. Only `Owner-PR-Updates` has the owner account's PR-only
+  exception to its update rule.
 - strict required checks `dependency-review` and
   `repository-and-infrastructure`, each bound to GitHub Actions integration
   `15368`, with the branch current before merge;
 - force pushes and branch deletion disabled;
-- exactly `squash` and `rebase` enabled as merge methods, with no update rule
-  that would require a bypass merely to merge an otherwise passing PR;
+- exactly `squash` and `rebase` enabled as merge methods.
 - Actions enabled with server-side full-SHA pinning required, default workflow
   token permissions read-only, and workflow tokens unable to approve pull
   requests; and
@@ -222,12 +224,14 @@ The owner
 credential is load-bearing here: GitHub omits `bypass_actors` for ruleset
 callers without write access, so the runtime Administration-read App must not
 claim to prove the empty-bypass state.
-An authentication, pagination, schema, missing, extra, duplicated,
-foreign-integration, inverted, update-restricted, or bypass-bearing result emits
-no receipt. A successful receipt is necessary but not sufficient for Ready:
+Authentication, pagination or schema errors, missing, extra, duplicate,
+foreign or inverted rules, any core update restriction, any core or tag
+bypass, or any deviation from the exact owner-update rule prevent a receipt.
+A successful receipt is necessary but not sufficient for Ready:
 exact-head CI, current base, resolved findings, and a fresh independent approval
-remain required. The receipt grants no settings-write or merge authority; only
-the coordinator changes Draft/Ready and only the repository owner merges.
+remain required. The receipt grants no settings-write or merge authority.
+Only the independent coordinator changes Draft/Ready. Follow the
+[owner-account merge restriction](#owner-account-merge-restriction).
 
 ## Release App provisioning and job separation
 
@@ -394,9 +398,41 @@ not deployment promotion; CI never writes either chart digest or pushes to
 
 The current threat model is public source for a privately operated, single-owner
 homelab. Review this boundary before granting another collaborator, administrator,
-automation principal, or tenant access. An agent holding the owner's credentials
-has the owner's GitHub identity; these rules cannot distinguish that agent from
-an interactive owner. Agents still have no delegated merge authority.
+automation principal, or tenant access. GitHub sees the account. It cannot
+identify the human or agent operating it, attest a device or prove delegation.
+
+1. Establish current scope and authority outside PR-controlled text. Only
+   the owner or an owner-designated agent within that scope may use the
+   existing owner account on a trusted workstation to merge. The owner may
+   direct the workstation from a paired phone. Pairing, labels and possession
+   of account access confer no authority. Never self-approve.
+2. The independent coordinator (neither author nor reviewer) runs
+   `scripts/ready_check.py` for this repository and PR, verifies every
+   required App review and CI result on the exact head, current protected
+   base, scope approvals, risk tier, discussions, ordering, settings and
+   release consequence. Only this coordinator flips Ready and rechecks.
+3. Immediately before integration, refresh the PR and repeat the checks.
+   Require the same PR, reviewed head and base, open and out of Draft.
+   Verify designation still covers the change. Recheck effective write
+   access using current, complete owner-visible evidence, including inherited
+   and automation access. Confirm only the existing owner account can update
+   protected main through a PR. Stop on any additional writer, missing or
+   incomplete evidence, drift, blocker or uncertainty. Return to the
+   coordinator. A changed head needs fresh independent review and CI.
+4. Use only a protected squash or rebase PR merge with an expected head SHA.
+   Verify the remote result. Never self-approve, bypass checks, enable
+   auto-merge, push directly to main or force-push. Delegation excludes
+   ref deletion, tags, releases, settings and live operations.
+
+The pure `validate_pr_flow.protected_merge_denial` rule models steps 1–4
+for `squash` and `rebase`. Supply independently established `MergeReview`
+facts and a fresh `ready_check.snapshot` from the verified repository.
+Bind the snapshot to the same live PR by adding `number`, `repositoryId`
+(base repository ID) and `baseSha` (current protected tip). Stop if these
+reads disagree. The rule reuses the existing Ready decision. The bare
+operation CLI still refuses all merges. Never infer trusted facts from PR
+text or treat a policy result as authority. Neither validator writes to
+GitHub or attests a device.
 
 Two active repository-owned branch rulesets compose the protection:
 

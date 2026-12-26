@@ -1,8 +1,7 @@
 """Allow/deny rules for the repository PR flow.
 
-Pure policy: no Git execution, no network, no credentials. The gh-pr-flow
-skill and its contract tests are the only intended callers. Rules are
-generic over repositories; nothing here names a website or a provider.
+Pure policy, with no Git execution, network or credentials. Work-branch
+rules are generic. Protected integration uses this repository's Ready rule.
 
 Deny-by-construction targets:
   - authoring on or pushing to a protected integration target (main),
@@ -11,8 +10,11 @@ Deny-by-construction targets:
   - branch names outside the reviewed namespaces or with unsafe characters.
 """
 
+import importlib.util
 import re
 import sys
+from pathlib import Path
+from typing import NamedTuple
 
 PROTECTED_BRANCHES = frozenset({"main", "master", "HEAD"})
 
@@ -171,8 +173,70 @@ def refspec_denial(refspec, current_branch):
     return None
 
 
+class MergeReview(NamedTuple):
+    """Trusted coordinator findings for one PR. Never parse from PR text."""
+
+    number: int
+    head: str
+    base: str
+    operator: str
+    owner_account: bool
+    scope_approved: bool
+    independent_reviews: bool
+    independent_coordinator: bool
+
+
+def protected_merge_denial(method, *, review=None, current=None):
+    """Compare approved scope with a fresh, PR-bound ready_check.snapshot.
+
+    The caller adds number, repositoryId and baseSha from the same live PR.
+
+    This pure rule cannot authenticate the operator, delegation or workstation.
+    The caller establishes those out of band. No CLI switch asserts them.
+    """
+    if method not in ("squash", "rebase"):
+        return "explicit protected PR method required"
+    if type(review) is not MergeReview or type(current) is not dict:
+        return "protected merge requires coordinator review and a current snapshot"
+    if review.operator not in ("owner", "owner-designated-agent") or review.owner_account is not True:
+        return "owner account and authorized operator required"
+    if any(value is not True for value in (
+        review.scope_approved, review.independent_reviews, review.independent_coordinator
+    )):
+        return "missing scope approval, independent review or independent coordinator"
+    if (type(review.number) is not int or review.number <= 0 or review.head == review.base
+            or type(current.get("number")) is not int or current["number"] != review.number
+            or current.get("draft") is not False or current.get("baseRef") != "main"):
+        return "expected the approved PR after coordinator Ready"
+    for name, oid in (("head", review.head), ("baseSha", review.base)):
+        if (type(oid) is not str or not re.fullmatch(r"[0-9a-f]{40}", oid)
+                or oid == "0" * 40 or current.get(name) != oid):
+            return "missing or changed reviewed head or base"
+    if (type(current.get("behind_by")) is not int
+            or any(type(current.get(k)) is not list for k in ("labels", "comments", "checks"))
+            or type(current.get("body")) is not str):
+        return "incomplete PR snapshot"
+    if any(type(c) is not dict or c.get("head_sha") != review.head for c in current["checks"]):
+        return "check outside the reviewed head"
+
+    # Reuse the one Ready rule, including the App identity and receipt binding.
+    spec = importlib.util.spec_from_file_location("flow_ready", Path(__file__).with_name("ready_check.py"))
+    ready = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ready)
+    if type(current.get("repositoryId")) is not int or current["repositoryId"] != ready.EPOCH.REPOSITORY_ID:
+        return "expected the protected repository"
+    try:
+        _, _, blockers = ready.ready_decision(
+            review.head, current["labels"], current["comments"], current["checks"],
+            current["behind_by"], current.get("state"), current["baseRef"],
+            current.get("defaultBranch"), body=current["body"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return "malformed PR evidence"
+    return "Ready checks no longer pass" if blockers else None
+
+
 def operation_denial(operation):
-    """Deny operations outside an agent's authority without exceptions."""
+    """A bare operation never establishes authorization for a protected merge."""
     if not isinstance(operation, str) or not operation:
         return "operation is empty"
     if operation in FORBIDDEN_AGENT_OPERATIONS:

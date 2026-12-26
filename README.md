@@ -32,7 +32,7 @@ flowchart TB
     operator[Owner] -->|private SSH administration| host[Host and cluster lifecycle]
     host --> cluster[Upstream Kubernetes]
     application[Application repositories] -->|signed images and charts| registry[OCI registry]
-    composition[Protected application composition] -->|owner merge| desired[Protected GitOps desired state]
+    composition[Protected application composition] -->|protected PR merge| desired[Protected GitOps desired state]
     desired -->|anonymous read| flux[Flux]
     registry -->|verify chart identity and digest| flux
     flux -->|reconcile selected workloads| cluster
@@ -61,14 +61,15 @@ identities. `platform-k8s-infra` consumes their independently verified releases:
 2. A composition change verifies the release, chart, image, provenance, and
    source bindings and records the acquisition receipt.
 3. Required CI and the exact-head review checks validate the proposed change.
-4. The owner merges the PR. Flux reads protected `main`, verifies the selected
-   chart, and reconciles its digest-bound workload.
+4. After coordinator Ready, an authorized operator merges the PR. Flux reads
+   protected `main`, verifies the selected chart, and reconciles its
+   digest-bound workload.
 
 Every protected-main merge is covered by a **platform source release**. The
 publisher releases the green main tip, binding every changelog fragment merged
 since the previous release, derives the next patch from the annotated tag
 ledger and signs a canonical identity binding the source SHA, fragments,
-predecessor, and workflow attempts; the owner's only action is the merge. That immutable source record supports
+predecessor, and workflow attempts. That immutable source record supports
 audit and recovery. Application reconciliation follows the GitOps change;
 it does not wait for platform source publication.
 
@@ -82,8 +83,10 @@ single-owner homelab. It assumes trusted application workloads and explicit
 owner control of production changes. Adding independent tenants, untrusted
 workloads, or new public interfaces requires a fresh threat-model decision.
 
-- **Protected changes.** Only the owner merges PRs. Required checks, signed
-  commits, immutable history, and independent review govern security changes.
+- **Protected changes.** Only the owner or a designated agent may merge
+  through the owner account, subject to [merge authority](AGENTS.md#github-conventions).
+  Required checks, signed commits, immutable history and independent review
+  govern security changes.
 - **Artifact identity.** Deployments select full digests. Chart verification
   binds to the exact application publisher; provenance and acquisition
   receipts keep source, chart, and workload identities together.
