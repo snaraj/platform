@@ -9,11 +9,10 @@ retrieved from current Cloudflare documentation via the Cloudflare skills on
 docs during the owner's apply ceremony, because plans change and this
 document must never be the authority Cloudflare's own docs are.
 
-## Performance layer (owner directive, 2026-08-10)
+## Performance layer (2026-08-10)
 
-Maximum edge performance strictly inside the two non-negotiables. The two
-sites are fully static Go-served Svelte bundles — the best possible cache
-customer — so nearly all performance comes free from aggressive caching.
+Both sites serve static Svelte bundles from Go. Cache static content only
+where the isolation and zero-cost requirements above still hold.
 
 ### Admitted features (free-plan-verified, security-neutral or -positive)
 

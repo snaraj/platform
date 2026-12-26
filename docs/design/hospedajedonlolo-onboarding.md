@@ -347,4 +347,4 @@ here:
 This site adds the shared site map's 150m, giving 1400m of 1620m, about 86%.
 The connector namespace's requests ceiling is unchanged. Limits overcommit
 grows by 1200m for the site and 500m for the connector. Limits are ceilings,
-not reservations. The 86% figure is the one the owner accepts by merging.
+not reservations. The 86% estimate covers CPU requests only.

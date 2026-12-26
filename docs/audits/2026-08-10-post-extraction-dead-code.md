@@ -6,9 +6,8 @@ a full reachability survey of `scripts/release-gate.sh`,
 `scripts/validate_release_transition.py`, `scripts/ci/`, `skills/`, and
 `docs/`. Successor to the pre-extraction audit
 [2026-08-10-dead-code.md](2026-08-10-dead-code.md), whose D5 planned-dead
-inventory the extraction consumed. Corrections for every finding here ride in
-the same reviewed PR as this audit at the owner's direction; each finding
-names its executable detection.
+inventory the extraction consumed. Each finding lists the check that detected it.
+The accompanying PR contains the corrections.
 
 ## PD1 — release-gate.sh was 82.5% unreachable (CONFIRMED, corrected)
 

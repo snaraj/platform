@@ -31,11 +31,11 @@ proposes the go-forward policy.
 
 `docs/security/security-control-matrix.md` and `docs/security/threat-model.md`
 still require WARP-based runtime evidence ("SSH/API over WARP", "WARP on/off
-tests") and present hybrid-PQ age custody as a standing control. Owner
-direction (2026-08-10, recorded in the coordination plan) removes WARP,
+tests") and present hybrid-PQ age custody as a standing control. The
+2026-08-10 launch decision removes WARP,
 attended/encrypted boot, hybrid-PQ custody, and bespoke launchers as launch
-gates. The docs therefore overstate launch requirements. Correction (Phase
-J, owner-accepted): re-scope those runtime-evidence rows to LAN/physical
+gates. The docs therefore overstate launch requirements. Approved correction (Phase
+J): re-scope those runtime-evidence rows to LAN/physical
 recovery until the optional remote-access phase exists, and mark hybrid-PQ
 as deferred hardening, not baseline.
 

@@ -51,10 +51,8 @@ Official evidence:
 
 ## Amendment (2026-11-01)
 
-The owner authorized a third Free zone, `hospedajedonlolo.com`, on 2026-11-01.
-The account boundary in the decision above is therefore three active domain
-zones, each on the Free website plan. Prior lines are left byte for byte
-intact.
+On 2026-11-01, `hospedajedonlolo.com` became the third approved zone.
+All three active domains must stay on the Free website plan.
 
 - Its Registrar renewal is the only charge this zone authorizes, classified
   separately from infrastructure like the other two. No product, plan, add-on
@@ -73,13 +71,9 @@ intact.
 
 ## Amendment (2026-11-02): the hospedajedonlolo.com film
 
-The owner lifted the `NO-GO` above for exactly one file (issue #432). After
-reviewing the live site, the owner was offered three choices: serve the film
-from pie5 through the site's own Tunnel, accept the risk that the self-serve
-terms let the provider limit or disable sites that serve video without its
-paid video products; move it to an unlisted third-party embed loaded on
-click; or keep it withheld. The owner chose to serve it. Prior lines are left
-byte for byte intact.
+Issue #432 permits a single video through the site's existing Tunnel.
+The provider may limit or disable delivery under its self-serve terms.
+The site serves the file directly without a third-party embed or paid service.
 
 - Scope: `don-lolo.mp4`, 19,997,437 bytes, SHA-256
   `084fa3c51ef60288b71477d889701e13a80406bda4a0464ebb10408afe688ebf`, served
@@ -95,16 +89,13 @@ byte for byte intact.
 
 ## Amendment (2026-11-02): a fourth Free zone
 
-A read of the account through Cloudflare's `cf` CLI on 2026-11-02, with the
-default (OAuth) login, shows a fourth domain zone, `sloptube.fun`. The owner
-delegated the decision on 2026-11-02, and the zone was kept, because deleting
-an owner-created zone cannot be undone. Prior lines are left byte for byte
-intact.
+A read-only Cloudflare `cf` check on 2026-11-02 confirmed a fourth zone,
+`sloptube.fun`. The zone remains in the account because deletion is
+irreversible.
 
 - Facts read on 2026-11-02: the zone is active on the Free website plan at $0;
   it was created on 2026-10-08; it has exactly one Universal certificate pack
-  and no paid pack. It is an owner project and is not served by this
-  platform.
+  and no paid pack. The platform does not serve this zone.
 - The account boundary in the decision above is therefore four active domain
   zones, each on the Free website plan.
 - The edge hardening targets apply to the three platform zones

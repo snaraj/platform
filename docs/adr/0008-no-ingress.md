@@ -25,10 +25,8 @@ services make shared internal routing materially simpler.
 
 ## Revision (2026-08-12)
 
-This record preserves the original decision above. The owner selected two
-independent per-site Tunnels, so the shared three-rule ingress is superseded
-by [ADR 0015](0015-per-site-tunnels.md); each site's own Tunnel carries
-exactly two ordered entries:
+[ADR 0015](0015-per-site-tunnels.md) replaces the shared three-rule ingress
+with two independent per-site Tunnels. Each has exactly two ordered entries:
 
 1. the site's apex hostname routes directly to its own service —
    `naranjo.online` to
