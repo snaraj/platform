@@ -44,7 +44,7 @@ fetch() {
   # without printing query strings, credentials, or a caller's local paths.
   printf 'Fetching checksum-pinned asset %s.\n' "${url##*/}"
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --retry-all-errors --retry-delay 1 \
+    --connect-timeout 10 --retry 3 --retry-all-errors --retry-delay 1 \
     --output "${output}" "${url}"
   printf '%s  %s\n' "${sha256}" "${output}" | sha256sum --check --status || {
     printf 'checksum mismatch: %s\n' "${url}" >&2
