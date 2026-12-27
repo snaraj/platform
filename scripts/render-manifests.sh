@@ -37,6 +37,7 @@ rm -rf -- "$ARTIFACT_ROOT"
 mkdir -p -- "$ARTIFACT_ROOT"
 
 comparison=''
+schema_cache=''
 temporary_values=()
 cleanup_temporary_values() {
   local status=$?
@@ -44,12 +45,17 @@ cleanup_temporary_values() {
   trap - EXIT
   case "${1:-}" in
     "") ;;
-    "${TMPDIR:-/tmp}"/render-determinism-??????) rm -rf -- "$1" ;;
+    "${TMPDIR:-/tmp}"/render-determinism-??????) rm -rf -- "$1" || status=1 ;;
     *) printf 'render-manifests: refusing unsafe comparison cleanup path\n' >&2; status=1 ;;
+  esac
+  case "$schema_cache" in
+    "") ;;
+    "${TMPDIR:-/tmp}"/render-schemas-??????) rm -rf -- "$schema_cache" || status=1 ;;
+    *) printf 'render-manifests: refusing unsafe schema cleanup path\n' >&2; status=1 ;;
   esac
   for temporary_value in "${temporary_values[@]}"; do
     case "$temporary_value" in
-      "${TMPDIR:-/tmp}"/website-infra-release-values.*) rm -f -- "$temporary_value" ;;
+      "${TMPDIR:-/tmp}"/website-infra-release-values.*) rm -f -- "$temporary_value" || status=1 ;;
       *)
         printf 'render-manifests: refusing unsafe temporary values cleanup path\n' >&2
         status=1
@@ -199,9 +205,11 @@ if [[ "${2:-}" == --prove-determinism ]]; then
   compare_renders
 fi
 
+# Each file has its own validator process. Share schemas only within this run.
+schema_cache="$(mktemp -d "${TMPDIR:-/tmp}/render-schemas-XXXXXX")"
 rendered=''
 for rendered in "${rendered_files[@]}"; do
-  kubeconform -strict -summary -ignore-missing-schemas "$rendered"
+  kubeconform -strict -summary -ignore-missing-schemas -cache "$schema_cache" "$rendered"
   conftest test --policy "${REPO_ROOT}/policies/conftest" "$rendered"
 done
 
