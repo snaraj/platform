@@ -10,7 +10,7 @@ obsync_proxy_labels := {
   "app.kubernetes.io/instance": "obsync-tls-proxy",
 }
 
-obsync_proxy_image := "docker.io/nginx/nginx-unprivileged:1.30.6-alpine-slim@sha256:984a21e29bb10d4c0e122374b97b89a2101823a9331e0f3c6c04bc285ccf447f"
+obsync_proxy_image := "ghcr.io/snaraj/platform-obsync-proxy@sha256:a4d0d4f249cbedffe586e337c2e6e63d3c4dbc4ef1ff3fc33530d63773820980"
 
 obsync_proxy_deployment if {
   input.kind == "Deployment"

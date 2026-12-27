@@ -10,6 +10,7 @@ already-authorized local engine; no new context or authentication is installed.
 import hashlib
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import signal
@@ -36,8 +37,8 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def execute(argv, *, timeout=60, check=True):
-    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+def execute(argv, *, timeout=60, check=True, env=None):
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
     if check:
         require(result.returncode == 0, f"{Path(argv[0]).name} operation failed")
     return result
@@ -45,7 +46,10 @@ def execute(argv, *, timeout=60, check=True):
 
 def pin(key):
     matches = re.findall(r"(?m)^" + key + r"=(\S+)$", (ROOT / "versions.env").read_text())
-    require(len(matches) == 1 and re.fullmatch(r"docker\.io/[a-z0-9./:-]+@sha256:[0-9a-f]{64}", matches[0]), "invalid test image pin")
+    repository = {IMAGE_KEY: r"ghcr\.io/snaraj/platform-obsync-proxy",
+                  BACKEND_KEY: r"docker\.io/library/python:[a-z0-9.-]+"}[key]
+    require(len(matches) == 1 and re.fullmatch(repository + r"@sha256:[0-9a-f]{64}", matches[0]),
+            "invalid test image pin")
     return matches[0]
 
 
@@ -107,7 +111,22 @@ def check_transport():
     print("OBSYNC_PROXY_TRANSPORT=PASS")
 
 
+def verified_proxy():
+    image = pin(IMAGE_KEY)
+    matches = re.findall(r"(?m)^OBSYNC_TLS_PROXY_SOURCE=(\S+)$", (ROOT / "versions.env").read_text())
+    require(len(matches) == 1 and re.fullmatch("[0-9a-f]{40}", matches[0]), "invalid proxy source")
+    with tempfile.TemporaryDirectory() as config:
+        execute([
+            "cosign", "verify", "--certificate-identity",
+            "https://github.com/snaraj/platform/.github/workflows/proxy-image.yml@refs/heads/main",
+            "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
+            "--certificate-github-workflow-sha", matches[0], image,
+        ], timeout=90, env={"PATH": os.environ["PATH"], "HOME": config, "DOCKER_CONFIG": config})
+    return image
+
+
 def smoke():
+    image = verified_proxy()
     attempt = uuid.uuid4().hex
     label = "obsync-proxy-smoke-attempt"
     names = {kind: f"obsync-proxy-smoke-{attempt}-{kind}" for kind in ("network", "backend", "proxy")}
@@ -129,7 +148,7 @@ def smoke():
         # be readable by the container's unrelated uid. No trust store changes.
         for path in certs.iterdir():
             path.chmod(0o444)
-        image, backend_image = pin(IMAGE_KEY), pin(BACKEND_KEY)
+        backend_image = pin(BACKEND_KEY)
         for image_ref in (image, backend_image):
             execute(docker + ["pull", image_ref], timeout=180)
         attempted = []
