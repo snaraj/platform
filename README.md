@@ -1,9 +1,15 @@
+<div align="center">
+
 # Platform
 
-This repository defines how a privately operated Kubernetes cluster
-starts, limits each application and recovers after a failure. It serves a
-single owner running trusted workloads. The configuration is public so
-readers can inspect those limits without access to the running system.
+Bootstrap, isolation and recovery for a privately operated Kubernetes cluster.
+
+**[Architecture](#architecture)** · [Workloads](#workloads) · [Security model](#security-model) · [Recovery](#platform-responsibilities)
+
+</div>
+
+The cluster runs trusted workloads for a single owner. Its public configuration
+lets readers examine the boundaries without access to the running system.
 
 ## Architecture
 
