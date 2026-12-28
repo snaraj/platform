@@ -1,187 +1,79 @@
 # Platform
 
-[![Pull request](https://github.com/snaraj/platform/actions/workflows/pull-request.yml/badge.svg)](https://github.com/snaraj/platform/actions/workflows/pull-request.yml)
-[![CodeQL](https://github.com/snaraj/platform/actions/workflows/codeql.yml/badge.svg)](https://github.com/snaraj/platform/actions/workflows/codeql.yml)
-[![Scheduled security](https://github.com/snaraj/platform/actions/workflows/scheduled-security.yml/badge.svg)](https://github.com/snaraj/platform/actions/workflows/scheduled-security.yml)
-[![Coverage](docs/badges/coverage.svg)](docs/badges/coverage.json)
-
-A Kubernetes homelab platform for running services on privately operated
-hardware. It brings host and cluster configuration, installed security
-controls, network boundaries, and recovery procedures into a reviewable codebase.
-
-The current platform uses upstream Kubernetes with kubeadm and containerd on
-Raspberry Pi 5 hardware, Flux for GitOps, and Cloudflare for the public edge.
-It is designed for a single owner operating trusted workloads. Public web
-applications are its first workloads; the platform's scope includes the
-infrastructure and operational controls underneath every service.
-
-## Platform responsibilities
-
-| Area | Responsibility |
-| --- | --- |
-| Host and cluster lifecycle | Reviewed bootstrap, pinned components, host prerequisites, runtime configuration, and recovery procedures |
-| Workload operation | Namespace boundaries, service accounts, resource limits, and reconciliation authority |
-| Delivery | Protected platform changes and immutable source-release history |
-| Network and edge | Private administration, constrained workload flows, outbound Tunnel connectors, and audited provider configuration |
-| Assurance | Repository privacy, secret scanning, policy tests, provenance checks, and explicit evidence for operational claims |
+This repository defines how a privately operated Kubernetes cluster
+starts, limits each application and recovers after a failure. It serves a
+single owner running trusted workloads. The configuration is public so
+readers can inspect those limits without access to the running system.
 
 ## Architecture
 
+Three projects share responsibility for a running service. The application
+publishes a signed image and Helm chart. [Application composition](https://github.com/snaraj/platform-k8s-infra)
+selects a verified pair. This repository sets the permissions under which
+Flux can reconcile that selection.
+
 ```mermaid
-flowchart TB
-    operator[Owner] -->|private SSH administration| host[Host and cluster lifecycle]
-    host --> cluster[Upstream Kubernetes]
-    application[Application repositories] -->|signed images and charts| registry[OCI registry]
-    composition[Protected application composition] -->|protected PR merge| desired[Protected GitOps desired state]
-    desired -->|anonymous read| flux[Flux]
-    registry -->|verify chart identity and digest| flux
-    flux -->|reconcile selected workloads| cluster
-    cluster -->|outbound connections| tunnel[Cloudflare Tunnel]
-    visitors[Public clients] --> edge[Cloudflare edge]
-    edge -->|established Tunnel| tunnel
+flowchart TD
+    A[Application release] -->|Signed image and chart| B[Verified selection]
+    B -->|Desired state| C[Flux]
+    P[Platform] -->|Reconciliation permissions| C
+    P -->|Isolation and resource limits| N[Application namespace]
+    C -->|Apply within those limits| N
 ```
 
-Administration and public application traffic have separate boundaries.
-The administration plane is SSH-only. Public services use outbound Tunnel
-connections and internal ClusterIP services; repository policy rejects public
-origin records, public Kubernetes entry points, and host-network workloads.
-Each exposed application has its own edge and release identity.
+## Platform responsibilities
 
-This is a single-node system. Power, storage, connectivity, and provider
-failures can interrupt service. Recovery depends on reproducible configuration,
-verified artifacts, and tested operational procedures; workload replicas do
-not provide host redundancy.
-
-## Delivery and change control
-
-Application repositories own their source, images, Helm charts, and signing
-identities. `platform-k8s-infra` consumes their independently verified releases:
-
-1. An application publishes signed OCI artifacts and an immutable release.
-2. A composition change verifies the release, chart, image, provenance, and
-   source bindings and records the acquisition receipt.
-3. Required CI and the exact-head review checks validate the proposed change.
-4. After coordinator Ready, an authorized operator merges the PR. Flux reads
-   protected `main`, verifies the selected chart, and reconciles its
-   digest-bound workload.
-
-Every protected-main merge is covered by a **platform source release**. The
-publisher releases the green main tip, binding every changelog fragment merged
-since the previous release, derives the next patch from the annotated tag
-ledger and signs a canonical identity binding the source SHA, fragments,
-predecessor, and workflow attempts. That immutable source record supports
-audit and recovery. Application reconciliation follows the GitOps change;
-it does not wait for platform source publication.
-
-See [platform source releases](docs/runbooks/platform-source-releases.md) for
-this repository's release contract and failure handling.
-
-## Security model
-
-The current threat model is a public configuration repository for a private,
-single-owner homelab. It assumes trusted application workloads and explicit
-owner control of production changes. Adding independent tenants, untrusted
-workloads, or new public interfaces requires a fresh threat-model decision.
-
-- **Protected changes.** Only the owner or a designated agent may merge
-  through the owner account, subject to [merge authority](AGENTS.md#github-conventions).
-  Required checks, signed commits, immutable history and independent review
-  govern security changes.
-- **Artifact identity.** Deployments select full digests. Chart verification
-  binds to the exact application publisher; provenance and acquisition
-  receipts keep source, chart, and workload identities together.
-- **Limited authority.** Flux reads public Git anonymously and holds no Git
-  write credential. PR workflows are secretless; actions and tools are pinned.
-  Source publication and repository-settings verification use separate jobs
-  with distinct permissions.
-- **Private operational data.** Runtime credentials, host inventory, account
-  identifiers, and access details stay outside Git. Privacy validators and
-  secret scans cover both the working tree and outgoing history.
-- **Closed defaults.** Unknown identities, missing evidence, unresolved
-  sentinels, and unsupported exposure fail validation. Provider configuration
-  is restricted to the explicitly approved zero-spend product set.
-
-The [threat model](docs/security/threat-model.md),
-[control matrix](docs/security/security-control-matrix.md), and
-[architecture decisions](docs/adr/) describe the controls and their limits.
-Static policy checks prove repository properties; claims about live enforcement
-require current operational evidence.
+- **Bootstrap** pins the components needed to reproduce the host and cluster.
+- **Isolation** gives each workload its own namespace, service account and
+  resource limits. Application changes operate within those boundaries.
+- **Recovery** starts from reviewed configuration and verified artifacts.
+  Replicas on the same host share its failure modes. Recovering application
+  data also requires the workload's own backup and restore procedure.
 
 ## Workloads
 
-| Workload | Application source | State |
-| --- | --- | --- |
-| [naranjo.online](https://naranjo.online) | [snaraj/naranjo.online](https://github.com/snaraj/naranjo.online) | reconciled from a signed chart digest |
-| [lidersea.com](https://lidersea.com) | [snaraj/lidersea.com](https://github.com/snaraj/lidersea.com) | reconciled from a signed chart digest |
-| obsync (obsync) | [snaraj/obsync](https://github.com/snaraj/obsync) | onboarded, not deployed |
-| hospedajedonlolo.com | [snaraj/hospedajedonlolo.com](https://github.com/snaraj/hospedajedonlolo.com) | onboarded, not deployed |
+The [composition validator](https://github.com/snaraj/platform-k8s-infra/blob/main/scripts/validate.py)
+defines which applications may participate. The
+[acquisition receipt](https://github.com/snaraj/platform-k8s-infra/blob/main/docs/assurance/195-chart-acquisition-receipt.json)
+identifies the selected releases. The [application manifests](https://github.com/snaraj/platform-k8s-infra/tree/main/kubernetes/websites)
+include naranjo.online, lidersea.com, obsync and hospedajedonlolo.com.
+Consult the current selections before drawing conclusions about a build.
 
-Selected chart digests and their acquisition evidence live in the application
-composition. Application repositories own each workload's image, chart and
-signed release history.
+| Evidence | What it establishes |
+| --- | --- |
+| Verified chart selection | A specific application release is declared |
+| Suspended release or placeholder digest | The selection cannot establish readiness |
+| Current reconciliation and workload checks | Whether the declared revision reached a healthy workload |
 
-The third row is deliberately not a link and deliberately not "deployed". This
-repository carries that workload's namespace, budget, reconciler authority and
-Tunnel connector; its composition lives in the application repository alongside
-the two sites'. That composition carries the fail-closed placeholder digest
-until snaraj/obsync publishes v0.1.0, its release is suspended, and its Tunnel,
-Secrets and volumes are owner ceremonies that have not run.
-[docs/design/obsync-onboarding.md](docs/design/obsync-onboarding.md) is the
-reviewable proposal for the parts this repository does not carry.
+A namespace or a release in Git alone says nothing about current traffic.
 
-The fourth row is likewise not a link and not "deployed": this repository
-carries that site's namespace, budget, reconciler authority and Tunnel
-connector, its chart selection is the same fail-closed placeholder until the
-site publishes its first signed chart, and its Tunnel, DNS record, token Secret
-and media volume are owner ceremonies that have not run.
-[docs/design/hospedajedonlolo-onboarding.md](docs/design/hospedajedonlolo-onboarding.md)
-lists them in order.
+## Security model
+
+Public application traffic uses outbound tunnels, separate from private
+administration. Flux reads public Git without write credentials. Policy limits workload
+access and rejects unsupported exposure. Private inventory and operational
+credentials stay outside the repository. Adding untrusted tenants would
+require a new security assessment.
+
+[Threat model](docs/security/threat-model.md) ·
+[Control matrix](docs/security/security-control-matrix.md) · [Decisions](docs/adr/)
+
+## Delivery and change control
+
+Each [platform source release](docs/runbooks/platform-source-releases.md)
+binds the source revision and its change notes to a signed record.
+Application reconciliation follows the configured Git source independently.
+Changing that source requires [convergence and rollback checks](docs/runbooks/application-source-transition.md).
 
 ## Repository layout
 
-```text
-bootstrap/          host, cluster, Flux, and recovery entry points
-kubernetes/         installed controllers, isolation and platform services
-policies/           static policy and publication controls
-scripts/            delivery, verification, and operational tooling
-tests/              contract tests and allow/deny fixtures
-docs/               architecture, decisions, assurance, and runbooks
-```
-
-| Repository | Responsibility |
-| --- | --- |
-| [platform](https://github.com/snaraj/platform) | Host and cluster lifecycle, security controls, namespaces, controller authority, Git sources and recovery |
-| [platform-k8s-infra](https://github.com/snaraj/platform-k8s-infra) | Application composition, default-deny policies and verified chart selections |
-| Application repositories | Application code, images, Helm charts and signed releases |
-
-The source configured in the cluster determines which protected composition it
-consumes. Source changes follow the
-[application source transition runbook](docs/runbooks/application-source-transition.md),
-with current convergence and rollback evidence.
+[Bootstrap](bootstrap/) and [Kubernetes configuration](kubernetes/) describe
+the system. [Policies](policies/) and [tests](tests/) define which changes
+it accepts. [Runbooks](docs/runbooks/) cover operation and recovery.
 
 ## Development and review
 
-Start with [AGENTS.md](AGENTS.md) for contribution, review, and authority rules.
-The same contract applies to human and automated contributors.
-
-```sh
-make check-fast        # repository validators and the full Python test suite
-make check             # pinned policy, render, shell and workflow checks
-make coverage          # coverage floor, drift, and badge integrity
-make pre-push-security # exact outgoing history and publication checks
-```
-
-`check-fast` requires Python and Git. The complete toolchain is pinned in
-[versions.env](versions.env); the
-[local development runbook](docs/runbooks/local-macos-development.md) covers
-setup. Use the repository's `.githooks` pre-push hook when publishing changes.
-Coverage is measured locally and in CI without an external coverage service.
-
-For operation, use the [runbooks](docs/runbooks/) and their evidence and
-recovery preconditions. A script's presence is not authorization to run it
-against a live system.
-
-For reuse elsewhere, review the architecture and replace each complete
-workload, publisher, and provider identity tuple. Retain unresolved values
-until validated against the new environment. This repository is an operational
-reference with explicit constraints, rather than a general-purpose installer.
+Start with the [local development guide](docs/runbooks/local-macos-development.md)
+and [review requirements](AGENTS.md). Run `make check-fast` with Python and
+Git or `make check` with the [pinned tools](versions.env). These checks
+validate the repository. Live enforcement requires separate evidence.
